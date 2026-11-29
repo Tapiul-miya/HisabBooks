@@ -1490,7 +1490,7 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
                 {currentTypeKey === 'hour' ? <Clock size={14} /> : <Calendar size={14} />}
                 <span>মেয়াদের বিস্তারিত (Details)</span>
               </div>
-              <div className="text-xs font-extrabold text-[#00695C]">
+              <div className="text-xs font-extrabold text-[#00695C] whitespace-pre-line break-words [overflow-wrap:anywhere] leading-relaxed">
                 {details}
               </div>
             </div>

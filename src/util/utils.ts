@@ -195,7 +195,7 @@ export namespace Utils {
   }
 
   function getTimeRangeRegex(): RegExp {
-    return /([+-]?)\s*(?:[a-zA-Z0-9_]*\s*\(\s*(\d{1,2}:\d{2}\s*(?:am|pm)?)\s*(?::?\s*(?:to|till|until|stop|-)\s*:?)\s*(\d{1,2}:\d{2}\s*(?:am|pm)?)\s*\)|start\s*(\d{1,2}:\d{2}\s*(?:am|pm)?)\s*stop\s*(\d{1,2}:\d{2}\s*(?:am|pm)?))/gi;
+    return /([+-]?)\s*(?:([^()+\-\r\n]*?)\s*\(\s*(\d{1,2}:\d{2}\s*(?:am|pm)?)\s*(?::?\s*(?:to|till|until|stop|-)\s*:?)\s*(\d{1,2}:\d{2}\s*(?:am|pm)?)\s*\)|start\s*(\d{1,2}:\d{2}\s*(?:am|pm)?)\s*stop\s*(\d{1,2}:\d{2}\s*(?:am|pm)?))/gi;
   }
 
   function extractExtraMinutes(cleanInput: string, regex: RegExp): { op: string; val: number }[] {
@@ -228,8 +228,8 @@ export namespace Utils {
   }
 
   /**
-   * Parses multi-session time string e.g. "(10:00am to 01:00pm) + (02:00pm to 04:30pm)" or "start10:00am stop01:00pm"
-   * Returns formatted details like "03H:00M+02H:30M"
+   * Parses multi-session time string e.g. "anytext(10:00am to 01:00pm) + anytext(02:00pm to 04:30pm)" or "start10:00am stop01:00pm"
+   * Returns formatted details like "anytext(03H:00M) + anytext(02H:30M)"
    */
   export function parseStartStopDetails(input: string): string {
     if (!input) return "";
@@ -243,18 +243,20 @@ export namespace Utils {
       let result = "";
       matches.forEach((match, index) => {
         const operator = match[1].trim();
-        const startRaw = match[2] || match[4] || '';
-        const stopRaw = match[3] || match[5] || '';
+        const prefix = (match[2] || '').trim();
+        const startRaw = match[3] || match[5] || '';
+        const stopRaw = match[4] || match[6] || '';
 
         const mins = calculateSingleIntervalMinutes(startRaw, stopRaw);
         const formatted = minuteToHour(mins);
+        const displayBlock = prefix ? `${prefix}(${formatted})` : `(${formatted})`;
 
         if (index > 0) {
-          const op = operator === "-" ? "-" : "+";
-          result += `${op}${formatted}`;
+          const op = operator === "-" ? " - " : " + ";
+          result += `${op}${displayBlock}`;
         } else {
           if (operator === "-") result += "-";
-          result += formatted;
+          result += displayBlock;
         }
       });
 
@@ -282,8 +284,8 @@ export namespace Utils {
       let totalMinutes = 0;
       for (const match of matches) {
         const operator = match[1].trim();
-        const startRaw = match[2] || match[4] || '';
-        const stopRaw = match[3] || match[5] || '';
+        const startRaw = match[3] || match[5] || '';
+        const stopRaw = match[4] || match[6] || '';
 
         const mins = calculateSingleIntervalMinutes(startRaw, stopRaw);
 
