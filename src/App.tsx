@@ -165,13 +165,17 @@ export const App: React.FC = () => {
 
   const handleCopyClick = (grouped: GroupedHisab) => {
     setEditItem(null);
+    const singleWorkDetails =
+      grouped.items?.[0]?.workDetails?.trim() ||
+      (grouped.workDetails || '').split('###').map(s => s.trim()).filter(Boolean)[0] ||
+      '';
     setCopyParams({
       name: grouped.name,
       date: grouped.date,
       hisabType: grouped.hisabType,
       address: grouped.address,
       mobile: grouped.mobile,
-      workDetails: grouped.workDetails
+      workDetails: singleWorkDetails
     });
     setCurrentScreen('add');
   };

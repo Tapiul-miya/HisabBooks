@@ -22,9 +22,7 @@ import {
   ChevronUp,
   ChevronLeft,
   ChevronRight,
-  SlidersHorizontal,
-  Copy,
-  Check
+  SlidersHorizontal
 } from 'lucide-react';
 import { VehicleHisab, HisabTypeOption, GroupByMode } from '../types';
 import { Utils } from '../util/utils';
@@ -99,6 +97,11 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
   const [mobile, setMobile] = useState(itemToEdit?.mobile || initialMobile);
   const [address, setAddress] = useState(itemToEdit?.address || initialAddress);
   const [workDetails, setWorkDetails] = useState(initialParsedWork.work);
+  const [nameFilterQuery, setNameFilterQuery] = useState(itemToEdit?.name || initialName);
+  const [mobileFilterQuery, setMobileFilterQuery] = useState(itemToEdit?.mobile || initialMobile);
+  const [addressFilterQuery, setAddressFilterQuery] = useState(itemToEdit?.address || initialAddress);
+  const [workDetailsFilterQuery, setWorkDetailsFilterQuery] = useState(initialParsedWork.work);
+  const [typeFilterKey, setTypeFilterKey] = useState(selectedOption.key);
   const [year, setYear] = useState(initialParsedWork.year);
   const [session, setSession] = useState(initialParsedWork.session);
   const [managerName, setManagerName] = useState(initialParsedWork.manager);
@@ -106,6 +109,29 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
   const [driverName, setDriverName] = useState(initialParsedWork.driver);
   const [trolleyBed, setTrolleyBed] = useState(initialParsedWork.trolleyBed);
   const [optional, setOptional] = useState(itemToEdit?.optional || '');
+  const [hasNavigatedItem, setHasNavigatedItem] = useState(false);
+
+  const currentDataSnapshotRef = useRef<{
+    selectedOption: HisabTypeOption;
+    name: string;
+    mobile: string;
+    address: string;
+    optional: string;
+    date: string;
+    workDetails: string;
+    year: string;
+    session: string;
+    managerName: string;
+    vehicleName: string;
+    driverName: string;
+    trolleyBed: string;
+    stm: string;
+    rateText: string;
+    billStm: string;
+    paidStm: string;
+    spendStm: string;
+    cashoutStm: string;
+  } | null>(null);
 
   const isDriverHisab = selectedOption.key === 'driver hisab';
 
@@ -256,11 +282,11 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
 
   const customerMatchingWorkDetailsList = useMemo(() => {
     if (!allEntries.length) return [];
-    const cleanName = name.trim().toLowerCase();
-    const cleanMobile = mobile.trim().toLowerCase();
-    const cleanAddress = address.trim().toLowerCase();
-    const cleanWorkDetails = workDetails.trim().toLowerCase();
-    const cleanHisabType = selectedOption.key;
+    const cleanName = nameFilterQuery.trim().toLowerCase();
+    const cleanMobile = mobileFilterQuery.trim().toLowerCase();
+    const cleanAddress = addressFilterQuery.trim().toLowerCase();
+    const cleanWorkDetails = workDetailsFilterQuery.trim().toLowerCase();
+    const cleanHisabType = typeFilterKey;
 
     if (!cleanName && !cleanMobile && !cleanAddress && !cleanWorkDetails) return [];
 
@@ -294,10 +320,9 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
     matched.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
     return matched;
-  }, [allEntries, name, mobile, address, workDetails, selectedOption.key]);
+  }, [allEntries, nameFilterQuery, mobileFilterQuery, addressFilterQuery, workDetailsFilterQuery, typeFilterKey]);
 
   const [customerWorkDetailsIndex, setCustomerWorkDetailsIndex] = useState<number>(-1);
-  const [isStmCopied, setIsStmCopied] = useState<boolean>(false);
 
   const applyMatchingHisabItem = (item: VehicleHisab) => {
     if (!item) return;
@@ -306,29 +331,24 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
       const opt = TYPE_OPTIONS.find(o => o.key === item.hisabType);
       if (opt) setSelectedOption(opt);
     }
-    if (item.date && !isDateFrozen) {
+
+    setName(item.name || '');
+    setMobile(item.mobile || '');
+    setAddress(item.address || '');
+    setOptional(item.optional || '');
+
+    if (item.date) {
       setDate(item.date);
     }
 
-    const rawWorkDetails = item.workDetails || '';
-    if (rawWorkDetails.includes('|')) {
-      const parts = rawWorkDetails.split('|').map(p => p.trim());
-      setWorkDetails(parts[0] || '');
-      setYear(parts[1] || '');
-      setSession(parts[2] || '');
-      setManagerName(parts[3] || '');
-      setVehicleName(parts[4] || '');
-      setDriverName(parts[5] || '');
-      setTrolleyBed(parts[6] || '');
-    } else {
-      setWorkDetails(rawWorkDetails);
-      setYear('');
-      setSession('');
-      setManagerName('');
-      setVehicleName('');
-      setDriverName('');
-      setTrolleyBed('');
-    }
+    const parsed = Utils.parseWorkDetails((item.workDetails || '').trim());
+    setWorkDetails(parsed.work);
+    setYear(parsed.year);
+    setSession(parsed.session);
+    setManagerName(parsed.manager);
+    setVehicleName(parsed.vehicle);
+    setDriverName(parsed.driver);
+    setTrolleyBed(parsed.trolleyBed);
 
     // Populate STM / Quantity (কাজের পরিমাপ সূত্র বা পরিমাণ)
     if (item.stm) {
@@ -338,32 +358,180 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
     } else {
       setStm('');
     }
+
+    // Populate Rate, Extra Bill, Paid, Spend, Cashout across all input fields
+    if (item.rate !== undefined && item.rate !== null && item.rate !== 0) {
+      setRateText(String(item.rate));
+    } else {
+      setRateText('');
+    }
+
+    setBillStm(item.billStm || '');
+
+    if (item.paidStm) {
+      setPaidStm(item.paidStm);
+    } else if (item.paid !== undefined && item.paid !== null && item.paid !== 0) {
+      setPaidStm(String(item.paid));
+    } else {
+      setPaidStm('');
+    }
+
+    if (item.spendStm) {
+      setSpendStm(item.spendStm);
+    } else if (item.spend !== undefined && item.spend !== null && item.spend !== 0) {
+      setSpendStm(String(item.spend));
+    } else {
+      setSpendStm('');
+    }
+
+    if (item.cashoutStm) {
+      setCashoutStm(item.cashoutStm);
+    } else if (item.cashout !== undefined && item.cashout !== null && item.cashout !== 0) {
+      setCashoutStm(String(item.cashout));
+    } else {
+      setCashoutStm('');
+    }
+
+    setHasNavigatedItem(true);
+    setSubmitError(null);
   };
 
+  const currentEditListIndex = useMemo(() => {
+    if (!itemToEdit?.id) return -1;
+    return customerMatchingWorkDetailsList.findIndex(item => item.id === itemToEdit.id);
+  }, [customerMatchingWorkDetailsList, itemToEdit?.id]);
+
+  const isViewingNonCurrentData = useMemo(() => {
+    if (!hasNavigatedItem) return false;
+    if (itemToEdit?.id) {
+      if (customerWorkDetailsIndex < 0) return false;
+      const selectedItem = customerMatchingWorkDetailsList[customerWorkDetailsIndex];
+      return Boolean(selectedItem && selectedItem.id !== itemToEdit.id);
+    }
+    return customerWorkDetailsIndex !== -1;
+  }, [hasNavigatedItem, itemToEdit?.id, customerWorkDetailsIndex, customerMatchingWorkDetailsList]);
+
   useEffect(() => {
+    currentDataSnapshotRef.current = null;
+    setHasNavigatedItem(false);
     if (customerMatchingWorkDetailsList.length > 0) {
-      setCustomerWorkDetailsIndex(0);
+      if (itemToEdit?.id) {
+        setCustomerWorkDetailsIndex(currentEditListIndex >= 0 ? currentEditListIndex : -1);
+      } else {
+        setCustomerWorkDetailsIndex(-1);
+      }
     } else {
       setCustomerWorkDetailsIndex(-1);
     }
-  }, [customerMatchingWorkDetailsList]);
+  }, [customerMatchingWorkDetailsList, itemToEdit?.id, currentEditListIndex]);
 
-  const currentNavHisab = (customerWorkDetailsIndex >= 0 && customerWorkDetailsIndex < customerMatchingWorkDetailsList.length)
-    ? customerMatchingWorkDetailsList[customerWorkDetailsIndex]
-    : null;
+  const captureCurrentFormSnapshot = () => ({
+    selectedOption,
+    name,
+    mobile,
+    address,
+    optional,
+    date,
+    workDetails,
+    year,
+    session,
+    managerName,
+    vehicleName,
+    driverName,
+    trolleyBed,
+    stm,
+    rateText,
+    billStm,
+    paidStm,
+    spendStm,
+    cashoutStm
+  });
+
+  const restoreCurrentFormSnapshot = () => {
+    const snap = currentDataSnapshotRef.current;
+    if (!snap) return;
+    setSelectedOption(snap.selectedOption);
+    setName(snap.name);
+    setMobile(snap.mobile);
+    setAddress(snap.address);
+    setOptional(snap.optional);
+    setDate(snap.date);
+    setWorkDetails(snap.workDetails);
+    setYear(snap.year);
+    setSession(snap.session);
+    setManagerName(snap.managerName);
+    setVehicleName(snap.vehicleName);
+    setDriverName(snap.driverName);
+    setTrolleyBed(snap.trolleyBed);
+    setStm(snap.stm);
+    setRateText(snap.rateText);
+    setBillStm(snap.billStm);
+    setPaidStm(snap.paidStm);
+    setSpendStm(snap.spendStm);
+    setCashoutStm(snap.cashoutStm);
+    setSubmitError(null);
+  };
+
+  const navigateToCustomerHistoryIndex = (targetIdx: number) => {
+    if (!isViewingNonCurrentData) {
+      currentDataSnapshotRef.current = captureCurrentFormSnapshot();
+    }
+
+    if (targetIdx === -1) {
+      restoreCurrentFormSnapshot();
+      setCustomerWorkDetailsIndex(-1);
+      setHasNavigatedItem(false);
+      return;
+    }
+
+    const targetItem = customerMatchingWorkDetailsList[targetIdx];
+    if (!targetItem) return;
+
+    if (itemToEdit?.id && targetItem.id === itemToEdit.id && currentDataSnapshotRef.current) {
+      restoreCurrentFormSnapshot();
+      setCustomerWorkDetailsIndex(targetIdx);
+      setHasNavigatedItem(false);
+      return;
+    }
+
+    setCustomerWorkDetailsIndex(targetIdx);
+    applyMatchingHisabItem(targetItem);
+  };
 
   const handlePrevCustomerWorkDetails = () => {
-    if (customerMatchingWorkDetailsList.length === 0) return;
-    const currentIdx = customerWorkDetailsIndex >= 0 ? customerWorkDetailsIndex : 0;
-    const prevIdx = (currentIdx - 1 + customerMatchingWorkDetailsList.length) % customerMatchingWorkDetailsList.length;
-    setCustomerWorkDetailsIndex(prevIdx);
+    const len = customerMatchingWorkDetailsList.length;
+    if (len === 0) return;
+
+    if (itemToEdit?.id && currentEditListIndex >= 0) {
+      const currentIdx = customerWorkDetailsIndex >= 0 ? customerWorkDetailsIndex : currentEditListIndex;
+      const prevIdx = (currentIdx - 1 + len) % len;
+      navigateToCustomerHistoryIndex(prevIdx);
+    } else {
+      const prevIdx = customerWorkDetailsIndex === -1
+        ? len - 1
+        : customerWorkDetailsIndex === 0
+        ? -1
+        : customerWorkDetailsIndex - 1;
+      navigateToCustomerHistoryIndex(prevIdx);
+    }
   };
 
   const handleNextCustomerWorkDetails = () => {
-    if (customerMatchingWorkDetailsList.length === 0) return;
-    const currentIdx = customerWorkDetailsIndex >= 0 ? customerWorkDetailsIndex : -1;
-    const nextIdx = (currentIdx + 1) % customerMatchingWorkDetailsList.length;
-    setCustomerWorkDetailsIndex(nextIdx);
+    const len = customerMatchingWorkDetailsList.length;
+    if (len === 0) return;
+
+    if (itemToEdit?.id && currentEditListIndex >= 0) {
+      const currentIdx = customerWorkDetailsIndex >= 0 ? customerWorkDetailsIndex : currentEditListIndex;
+      const nextIdx = (currentIdx + 1) % len;
+      navigateToCustomerHistoryIndex(nextIdx);
+    } else {
+      const nextIdx = customerWorkDetailsIndex === -1
+        ? 0
+        : customerWorkDetailsIndex >= len - 1
+        ? -1
+        : customerWorkDetailsIndex + 1;
+      navigateToCustomerHistoryIndex(nextIdx);
+    }
   };
 
   const workDetailsSuggestions = useMemo(() => {
@@ -502,14 +670,19 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
   }, [allEntries, trolleyBed]);
 
   const handleSelectSuggestion = (item: CustomerSuggestion) => {
-    if (item.name) setName(item.name);
+    if (item.name) {
+      setName(item.name);
+      setNameFilterQuery(item.name);
+    }
 
     if (!isMobileFrozen && item.mobile !== undefined) {
       setMobile(item.mobile || '');
+      setMobileFilterQuery(item.mobile || '');
     }
 
     if (!isAddressFrozen && item.address !== undefined) {
       setAddress(item.address || '');
+      setAddressFilterQuery(item.address || '');
     }
 
     setShowSuggestions(false);
@@ -519,6 +692,7 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
     if (val.includes('|')) {
       const parts = val.split('|').map(p => p.trim());
       setWorkDetails(parts[0] || '');
+      setWorkDetailsFilterQuery(parts[0] || '');
       setYear(parts[1] || '');
       setSession(parts[2] || '');
       setManagerName(parts[3] || '');
@@ -527,12 +701,14 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
       setTrolleyBed(parts[6] || '');
     } else {
       setWorkDetails(val);
+      setWorkDetailsFilterQuery(val);
     }
     setShowWorkSuggestions(false);
   };
 
   const handleSelectAddressSuggestion = (val: string) => {
     setAddress(val);
+    setAddressFilterQuery(val);
     setShowAddressSuggestions(false);
   };
 
@@ -598,16 +774,16 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
       const val = Utils.calculateFromString(spendStm);
       return isNaN(val) ? 0 : val;
     }
-    return itemToEdit?.spend || 0;
-  }, [spendStm, itemToEdit?.spend]);
+    return hasNavigatedItem ? 0 : (itemToEdit?.spend || 0);
+  }, [spendStm, itemToEdit?.spend, hasNavigatedItem]);
 
   const cashout = useMemo(() => {
     if (cashoutStm.trim()) {
       const val = Utils.calculateFromString(cashoutStm);
       return isNaN(val) ? 0 : val;
     }
-    return itemToEdit?.cashout || 0;
-  }, [cashoutStm, itemToEdit?.cashout]);
+    return hasNavigatedItem ? 0 : (itemToEdit?.cashout || 0);
+  }, [cashoutStm, itemToEdit?.cashout, hasNavigatedItem]);
 
   const profit = useMemo(() => {
     const revenue = bill > 0 ? bill : amount;
@@ -719,6 +895,10 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
   const handleSaveSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
+    if (isViewingNonCurrentData) {
+      return;
+    }
+
     if (!isDateValid) {
       setSubmitError('অনুগ্রহ করে সঠিক YYYY-MM-DD ফরম্যাটে তারিখ লিখুন (যেমন: 2026-07-29)');
       return;
@@ -758,15 +938,43 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
   return (
     <div className="min-h-screen bg-[#E1E8EF] pb-12 max-w-lg mx-auto shadow-xl relative flex flex-col">
       {/* Top Bar */}
-      <header className="bg-[#1B5E20] text-white px-4 py-3 shadow-md sticky top-0 z-30 flex items-center space-x-3">
-        <button
-          onClick={onBack}
-          className="p-1.5 rounded-full hover:bg-white/10 text-white transition-colors"
-          title="পিছনে যান"
-        >
-          <ArrowLeft size={22} />
-        </button>
-        <h1 className="text-lg font-bold tracking-wide">{formTitle}</h1>
+      <header className="bg-[#1B5E20] text-white px-4 py-3 shadow-md sticky top-0 z-30 flex items-center justify-between gap-2">
+        <div className="flex items-center space-x-2.5 min-w-0">
+          <button
+            type="button"
+            onClick={onBack}
+            className="p-1.5 rounded-full hover:bg-white/10 text-white transition-colors shrink-0"
+            title="পিছনে যান"
+          >
+            <ArrowLeft size={22} />
+          </button>
+          <h1 className="text-base sm:text-lg font-bold tracking-wide truncate">{formTitle}</h1>
+        </div>
+
+        {/* Arrow navigation buttons for Customer's past work details */}
+        {customerMatchingWorkDetailsList.length > 0 && (
+          <div className="flex items-center space-x-1 bg-white/15 border border-emerald-300/30 px-2 py-1 rounded-lg text-white shadow-xs shrink-0">
+            <span className="text-xs font-bold text-emerald-100 mr-0.5 whitespace-nowrap">
+              বিবরণ ({customerWorkDetailsIndex >= 0 ? toBnNum(customerWorkDetailsIndex + 1) : 0}/{toBnNum(customerMatchingWorkDetailsList.length)})
+            </span>
+            <button
+              type="button"
+              onClick={handlePrevCustomerWorkDetails}
+              className="p-1 hover:bg-white/20 active:bg-white/30 rounded text-white transition-colors cursor-pointer"
+              title="গ্রাহকের আগের হিসাবের বিবরণ দেখুন"
+            >
+              <ChevronLeft size={15} />
+            </button>
+            <button
+              type="button"
+              onClick={handleNextCustomerWorkDetails}
+              className="p-1 hover:bg-white/20 active:bg-white/30 rounded text-white transition-colors cursor-pointer"
+              title="গ্রাহকের পরের হিসাবের বিবরণ দেখুন"
+            >
+              <ChevronRight size={15} />
+            </button>
+          </div>
+        )}
       </header>
 
       <form onSubmit={handleSaveSubmit} className="p-4 space-y-4 flex-1">
@@ -791,7 +999,10 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
                 value={selectedOption.key}
                 onChange={(e) => {
                   const opt = TYPE_OPTIONS.find(o => o.key === e.target.value);
-                  if (opt) setSelectedOption(opt);
+                  if (opt) {
+                    setSelectedOption(opt);
+                    setTypeFilterKey(opt.key);
+                  }
                 }}
                 className={`w-full bg-[#F8FAFC] border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-800 focus:outline-none focus:border-[#1565C0] focus:ring-1 focus:ring-[#1565C0] appearance-none ${
                   isTypeFrozen ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : ''
@@ -822,6 +1033,7 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
                 onFocus={() => setShowWorkSuggestions(true)}
                 onChange={(e) => {
                   setWorkDetails(e.target.value);
+                  setWorkDetailsFilterQuery(e.target.value);
                   setShowWorkSuggestions(true);
                 }}
                 placeholder="যেমন: মাটি কাটা / বালু পরিবহন"
@@ -1173,6 +1385,7 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
                 onFocus={() => setShowSuggestions(true)}
                 onChange={(e) => {
                   setName(e.target.value);
+                  setNameFilterQuery(e.target.value);
                   setShowSuggestions(true);
                 }}
                 placeholder={isDriverHisab ? 'নাম লিখুন' : 'যেমন: আব্দুর রহিম'}
@@ -1247,7 +1460,10 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
                 type="tel"
                 disabled={isMobileFrozen}
                 value={mobile}
-                onChange={(e) => setMobile(e.target.value)}
+                onChange={(e) => {
+                  setMobile(e.target.value);
+                  setMobileFilterQuery(e.target.value);
+                }}
                 placeholder="০১৭XXXXXXXX"
                 className={`w-full bg-[#F8FAFC] border border-slate-300 rounded-xl pl-9 pr-3 py-2.5 text-sm text-slate-800 focus:outline-none focus:border-[#1565C0] ${
                   isMobileFrozen ? 'bg-slate-100/90 text-slate-600 cursor-not-allowed font-medium' : ''
@@ -1271,6 +1487,7 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
                 onFocus={() => setShowAddressSuggestions(true)}
                 onChange={(e) => {
                   setAddress(e.target.value);
+                  setAddressFilterQuery(e.target.value);
                   setShowAddressSuggestions(true);
                 }}
                 placeholder="ঠিকানা..."
@@ -1323,31 +1540,6 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
               </div>
               <h2 className="text-sm font-bold text-slate-800">হিসাবের বিবরণ</h2>
             </div>
-
-            {/* Arrow navigation buttons for Customer's past work details */}
-            {customerMatchingWorkDetailsList.length > 0 && (
-              <div className="flex items-center space-x-1 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-lg text-teal-900 shadow-2xs">
-                <span className="text-xs font-bold text-teal-900 mr-0.5">
-                  বিবরণ ({customerWorkDetailsIndex >= 0 ? toBnNum(customerWorkDetailsIndex + 1) : 0}/{toBnNum(customerMatchingWorkDetailsList.length)})
-                </span>
-                <button
-                  type="button"
-                  onClick={handlePrevCustomerWorkDetails}
-                  className="p-1 hover:bg-teal-200 active:bg-teal-300 rounded text-teal-800 transition-colors cursor-pointer"
-                  title="গ্রাহকের আগের হিসাবের বিবরণ দেখুন"
-                >
-                  <ChevronLeft size={15} />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleNextCustomerWorkDetails}
-                  className="p-1 hover:bg-teal-200 active:bg-teal-300 rounded text-teal-800 transition-colors cursor-pointer"
-                  title="গ্রাহকের পরের হিসাবের বিবরণ দেখুন"
-                >
-                  <ChevronRight size={15} />
-                </button>
-              </div>
-            )}
           </div>
 
           {/* Date Input */}
@@ -1356,13 +1548,6 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
               <span>তারিখ (YYYY-MM-DD)</span>
               {isDateFrozen && <Lock size={13} className="text-slate-400" />}
             </label>
-
-            {/* Duplicate TextView for Date */}
-            {currentNavHisab && currentNavHisab.date && (
-              <div className="bg-teal-50/90 border border-teal-200/90 text-teal-900 text-xs font-medium px-2.5 py-1.5 rounded-xl flex items-center justify-between shadow-2xs mb-1">
-                <span>📅 রেকর্ডকৃত তারিখ: <strong>{currentNavHisab.date}</strong></span>
-              </div>
-            )}
 
             <div className="relative flex items-center">
               <button
@@ -1417,41 +1602,6 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
           {/* STM / Duration / Qty input */}
           <div className="space-y-1">
             <label className="text-xs font-medium text-slate-600">{stmLabel}</label>
-
-            {/* Duplicate TextView for STM / Quantity */}
-            {currentNavHisab && (currentNavHisab.stm || currentNavHisab.qty) && (
-              <div className="bg-teal-50/90 border border-teal-200/90 text-teal-900 text-xs font-medium px-2.5 py-1.5 rounded-xl flex items-start justify-between shadow-2xs mb-1 gap-2">
-                <span className="break-words whitespace-pre-wrap flex-1 leading-snug">
-                  📋 রেকর্ডকৃত হিসাব/পরিমাণ:{' '}
-                  <strong>
-                    {currentNavHisab.stm || (currentNavHisab.qty ? `${toBnNum(currentNavHisab.qty)} ${currentNavHisab.unit || ''}` : '')}
-                  </strong>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const stmVal = currentNavHisab.stm || String(currentNavHisab.qty || '');
-                    if (navigator.clipboard) {
-                      navigator.clipboard.writeText(stmVal).catch(() => {});
-                    }
-                    setIsStmCopied(true);
-                    setTimeout(() => setIsStmCopied(false), 2000);
-                  }}
-                  className={`shrink-0 p-1.5 rounded-lg transition-colors cursor-pointer shadow-2xs border ${
-                    isStmCopied
-                      ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                      : 'bg-teal-200/90 hover:bg-teal-300 active:bg-teal-400 text-teal-950 border-teal-300'
-                  }`}
-                  title={isStmCopied ? 'কপি করা হয়েছে' : 'টেক্সট কপি করুন'}
-                >
-                  {isStmCopied ? (
-                    <Check size={15} className="text-emerald-800" />
-                  ) : (
-                    <Copy size={15} className="text-teal-950" />
-                  )}
-                </button>
-              </div>
-            )}
 
             <textarea
               id="input-main-stm"
@@ -1734,7 +1884,12 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
         {/* Submit Button */}
         <button
           type="submit"
-          className="w-full bg-[#0D47A1] hover:bg-blue-900 text-white font-bold py-3.5 px-4 rounded-xl shadow-lg transition-all flex items-center justify-center space-x-2 text-base active:scale-98"
+          disabled={isViewingNonCurrentData}
+          className={`w-full font-bold py-3.5 px-4 rounded-xl shadow-lg transition-all flex items-center justify-center space-x-2 text-base ${
+            isViewingNonCurrentData
+              ? 'bg-slate-300 text-slate-500 cursor-not-allowed shadow-none'
+              : 'bg-[#0D47A1] hover:bg-blue-900 text-white active:scale-98'
+          }`}
         >
           {isEditMode ? <RotateCw size={20} /> : <Save size={20} />}
           <span>{isEditMode ? 'আপডেট করুন' : 'ডাটা সেভ করুন'}</span>

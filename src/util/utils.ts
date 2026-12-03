@@ -228,8 +228,8 @@ export namespace Utils {
   }
 
   /**
-   * Parses multi-session time string e.g. "anytext(10:00am to 01:00pm) + anytext(02:00pm to 04:30pm)" or "start10:00am stop01:00pm"
-   * Returns formatted details like "anytext(03H:00M) + anytext(02H:30M)"
+   * Parses multi-session time string e.g. "Ramen(10:20pm to 11:20pm)+(01:20pm to 03:20pm)+sourav(04:00pm to 05:00pm)"
+   * Returns formatted details like "Ramen(60M+120M)=180M + sourav(60M)"
    */
   export function parseStartStopDetails(input: string): string {
     if (!input) return "";
@@ -240,29 +240,75 @@ export namespace Utils {
 
       if (matches.length === 0) return "";
 
-      let result = "";
-      matches.forEach((match, index) => {
+      interface SessionTerm {
+        op: '+' | '-';
+        mins: number;
+      }
+
+      interface SessionGroup {
+        groupOp: '' | '+' | '-';
+        prefix: string;
+        terms: SessionTerm[];
+      }
+
+      const groups: SessionGroup[] = [];
+
+      matches.forEach((match) => {
         const operator = match[1].trim();
+        const op: '+' | '-' = operator === '-' ? '-' : '+';
         const prefix = (match[2] || '').trim();
         const startRaw = match[3] || match[5] || '';
         const stopRaw = match[4] || match[6] || '';
 
-        const mins = calculateSingleIntervalMinutes(startRaw, stopRaw);
-        const formatted = minuteToHour(mins);
-        const displayBlock = prefix ? `${prefix}(${formatted})` : `(${formatted})`;
+        const mins = Math.round((calculateSingleIntervalMinutes(startRaw, stopRaw) + Number.EPSILON) * 100) / 100;
 
-        if (index > 0) {
-          const op = operator === "-" ? " - " : " + ";
-          result += `${op}${displayBlock}`;
+        if (prefix) {
+          groups.push({
+            groupOp: groups.length === 0 ? (operator === '-' ? '-' : '') : op,
+            prefix,
+            terms: [{ op: '+', mins }],
+          });
         } else {
-          if (operator === "-") result += "-";
-          result += displayBlock;
+          const activeGroup = groups[groups.length - 1];
+          if (activeGroup && activeGroup.groupOp !== '-') {
+            activeGroup.terms.push({ op, mins });
+          } else {
+            groups.push({
+              groupOp: groups.length === 0 ? (operator === '-' ? '-' : '') : op,
+              prefix: '',
+              terms: [{ op: '+', mins }],
+            });
+          }
         }
       });
 
+      const formattedGroups = groups.map((group, idx) => {
+        const inner = group.terms
+          .map((t, tIdx) => (tIdx === 0 ? `${t.mins}M` : `${t.op}${t.mins}M`))
+          .join('');
+
+        let totalGroupMins = 0;
+        for (const t of group.terms) {
+          totalGroupMins += t.op === '-' ? -t.mins : t.mins;
+        }
+        totalGroupMins = Math.round((totalGroupMins + Number.EPSILON) * 100) / 100;
+
+        const sumSuffix = group.terms.length > 1 ? `=${totalGroupMins}M` : '';
+        const block = group.prefix
+          ? `${group.prefix}(${inner})${sumSuffix}`
+          : `(${inner})${sumSuffix}`;
+
+        if (idx === 0) {
+          return group.groupOp === '-' ? `-${block}` : block;
+        }
+        return `${group.groupOp === '-' ? ' - ' : ' + '}${block}`;
+      });
+
+      let result = formattedGroups.join('');
+
       const extraMinutes = extractExtraMinutes(cleanInput, regex);
       for (const item of extraMinutes) {
-        result += ` ${item.op} ${item.val} মিনিট`;
+        result += ` ${item.op} ${item.val}M`;
       }
 
       return result;
@@ -730,7 +776,10 @@ export namespace Utils {
     if (!raw) {
       return { work: '', year: '', session: '', manager: '', vehicle: '', driver: '', trolleyBed: '' };
     }
-    const parts = raw.split('|').map(p => p.trim());
+    const singleRaw = raw.includes('###')
+      ? (raw.split('###').map(s => s.trim()).filter(Boolean)[0] || '')
+      : raw;
+    const parts = singleRaw.split('|').map(p => p.trim());
 
     const isYearStr = (s: string) => /[\d0-9০-৯]{4}/.test(s) || /^(19|20)\d{2}/.test(s);
     const isSessionStr = (s: string) => /সেশন|session|সিজন|season/i.test(s);

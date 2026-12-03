@@ -35,7 +35,7 @@ export const GroupChildItemRow: React.FC<GroupChildItemRowProps> = ({
     if (type.includes('trip')) {
       return `ট্রিপ: ${Math.round(item.qty)} × ৳${Utils.toCleanString(item.rate)} = ৳${Utils.toCleanString(item.amount)}`;
     } else if (type.includes('hour')) {
-      return `ঘণ্টা: ${item.unit} × ৳${Utils.toCleanString(item.rate)} = ৳${Utils.toCleanString(item.amount)}`;
+      return `(${Utils.toCleanString(item.qty)}M = ${item.unit}) × ৳${Utils.toCleanString(item.rate)} = ৳${Utils.toCleanString(item.amount)}`;
     } else if (type.includes('bigha')) {
       return `কাঠা: ${Math.round(item.qty)} বিঘা:${item.unit} × ৳${Utils.toCleanString(item.rate)} = ৳${Utils.toCleanString(item.amount)}`;
     } else if (type.includes('driver')) {
