@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
-import { Edit2, Trash2, AlertTriangle, Phone, MapPin, Filter } from 'lucide-react';
-import { VehicleHisab, GroupByMode, CustomerFilter, DateWorkFilter } from '../types';
+import React, { useState, useMemo } from 'react';
+import { createPortal } from 'react-dom';
+import { Edit2, Trash2, AlertTriangle, Phone, MapPin, Filter, FileText } from 'lucide-react';
+import { VehicleHisab, GroupedHisab, GroupByMode, CustomerFilter, DateWorkFilter } from '../types';
 import { Utils } from '../util/utils';
+import { SingleGroupPdfPreviewModal } from './SingleGroupPdfPreviewModal';
 
 interface GroupChildItemRowProps {
   item: VehicleHisab;
@@ -27,6 +29,30 @@ export const GroupChildItemRow: React.FC<GroupChildItemRowProps> = ({
   onToggleSelection
 }) => {
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const [showPdfPreview, setShowPdfPreview] = useState(false);
+
+  const singleItemGroup = useMemo<GroupedHisab>(() => ({
+    name: item.name || '',
+    date: item.date || '',
+    hisabType: item.hisabType || '',
+    address: item.address || '',
+    mobile: item.mobile || '',
+    workDetails: item.workDetails || '',
+    totalBill: item.bill || 0,
+    totalPaid: item.paid || 0,
+    totalDue: item.due || 0,
+    totalQty: item.qty || 0,
+    totalSpend: item.spend || 0,
+    totalProfit: item.profit || 0,
+    totalCashout: item.cashout || 0,
+    totalCredit: item.credit || 0,
+    itemCount: 1,
+    minDate: item.date || '',
+    maxDate: item.date || '',
+    dateCount: item.date ? 1 : 0,
+    ymd: item.unit || '',
+    items: [item],
+  }), [item]);
 
   // Dynamic measurement summary
   const getMeasurementText = () => {
@@ -126,6 +152,18 @@ export const GroupChildItemRow: React.FC<GroupChildItemRowProps> = ({
             onClick={(e) => e.stopPropagation()}
           />
           <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setShowPdfPreview(true);
+            }}
+            className="p-1 text-emerald-700 hover:bg-emerald-100/70 rounded-md transition-colors"
+            title="PDF প্রাকদর্শন"
+          >
+            <FileText size={15} />
+          </button>
+          <button
+            type="button"
             onClick={() => onEdit(item)}
             className="p-1 text-blue-600 hover:bg-blue-100/70 rounded-md transition-colors"
             title="সম্পাদনা করুন"
@@ -218,6 +256,14 @@ export const GroupChildItemRow: React.FC<GroupChildItemRowProps> = ({
             </div>
           </div>
         </div>
+      )}
+      {showPdfPreview && createPortal(
+        <SingleGroupPdfPreviewModal
+          group={singleItemGroup}
+          mode={mode}
+          onClose={() => setShowPdfPreview(false)}
+        />,
+        document.body
       )}
     </div>
   );

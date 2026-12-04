@@ -69,12 +69,12 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
   const isByDateWorkMode = groupByMode === GroupByMode.BY_DATE_WORK;
 
   // In Date filter mode (BY_DATE_WORK):
-  // - Type, Date are LOCKED when clicking plus on a group or editing.
+  // - Type, Date are LOCKED when clicking plus on a group; Date stays UNLOCKED when editing a child card.
   // - Customer Name, Mobile Number, Address, Work Details ('কিসের কাজ লেখেন'), and the 6 work subfields are UNLOCKED!
   // In Grahok/Customer filter mode (non-date modes):
   // - Customer Name, Work Details, and the 6 work subfields (কত শাল, কোন সেশন, ম্যানেজারের নাম, গাড়ির নাম, ড্রাইভার নাম, বেড) are LOCKED when clicking plus on a group card.
   const isTypeFrozen = isEditMode || Boolean(initialHisabType);
-  const isDateFrozen = isEditMode || Boolean(initialDate);
+  const isDateFrozen = Boolean(initialDate);
   const isWorkDetailsFrozen = isByDateWorkMode ? false : Boolean(initialWorkDetails);
   const isWorkSubFieldsFrozen = false;
   const isNameFrozen = Boolean(initialName);
