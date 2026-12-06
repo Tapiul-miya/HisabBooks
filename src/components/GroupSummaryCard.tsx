@@ -321,7 +321,7 @@ export const GroupSummaryCard: React.FC<GroupSummaryCardProps> = React.memo(({
               <div className="text-[11px] font-semibold text-slate-600 flex items-center space-x-1">
                 <span>এন্ট্রি সংখ্যা:</span>
                 <span className="bg-blue-100 text-[#0D47A1] px-1.5 py-0.2 rounded font-bold">
-                  {groupedHisab.itemCount || groupedHisab.items.length} টি
+                  {groupedHisab.itemCount ?? groupedHisab.items.length} টি
                 </span>
               </div>
             </div>

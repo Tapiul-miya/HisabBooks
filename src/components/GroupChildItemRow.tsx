@@ -46,7 +46,7 @@ export const GroupChildItemRow: React.FC<GroupChildItemRowProps> = ({
     totalProfit: item.profit || 0,
     totalCashout: item.cashout || 0,
     totalCredit: item.credit || 0,
-    itemCount: 1,
+    itemCount: (item.qty || 0) > 0 ? 1 : 0,
     minDate: item.date || '',
     maxDate: item.date || '',
     dateCount: item.date ? 1 : 0,

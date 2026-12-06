@@ -307,7 +307,7 @@ export const GroupInfoEditModal: React.FC<GroupInfoEditModalProps> = ({
               <div>মোট বিল: ৳{group.totalBill}</div>
               <div>মোট পরিশোধিত: ৳{group.totalPaid}</div>
               <div>বকেয়া: ৳{group.totalDue}</div>
-              <div>মোট এন্ট্রি: {group.itemCount || group.items.length} টি</div>
+              <div>মোট এন্ট্রি: {group.itemCount ?? group.items.length} টি</div>
             </div>
           </div>
 

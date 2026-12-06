@@ -36,6 +36,28 @@ export const SingleGroupPdfPreviewModal: React.FC<SingleGroupPdfPreviewModalProp
   };
 
   const isDateWorkMode = mode === GroupByMode.BY_DATE_WORK;
+  const entryCount = group.itemCount ?? group.items.filter(item => (item.qty || 0) > 0).length;
+
+  const workQtyText = (() => {
+    const type = (group.hisabType || '').toLowerCase();
+    if (type.includes('trip')) {
+      return `${Math.round(group.totalQty)} ট্রিপ`;
+    } else if (type.includes('hour')) {
+      return Utils.minuteToHour(group.totalQty);
+    } else if (type.includes('bigha')) {
+      return Utils.formatKathaToBigha(group.totalQty);
+    } else if (type.includes('monthly') || type.includes('month')) {
+      return group.ymd && group.ymd !== '00D'
+        ? group.ymd
+        : Utils.formatDaysToYMD(group.totalQty);
+    } else if (type.includes('driver')) {
+      const ymdVal = group.ymd && group.ymd !== '00D'
+        ? group.ymd
+        : Utils.formatDaysToYMD(group.totalQty);
+      return `${Math.round(group.totalQty)} দিন (${ymdVal})`;
+    }
+    return Utils.toCleanString(group.totalQty);
+  })();
 
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 z-50 overflow-y-auto animate-fade-in">
@@ -130,20 +152,30 @@ export const SingleGroupPdfPreviewModal: React.FC<SingleGroupPdfPreviewModalProp
             </div>
 
             {/* Summary Highlights */}
-            <div className="bg-[#f0fdf4] p-4 rounded-xl flex items-center justify-between border border-emerald-300 text-center shadow-xs" style={{ backgroundColor: '#f0fdf4', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div style={{ flex: 1, textAlign: 'center' }}>
-                <div className="text-[11px] font-bold text-emerald-900" style={{ color: '#065f46' }}>মোট বিল</div>
-                <div className="text-base sm:text-lg font-extrabold text-slate-900 mt-0.5" style={{ color: '#0f172a' }}>৳{Utils.toCleanString(group.totalBill)}</div>
+            <div className="bg-[#f0fdf4] p-2.5 sm:p-4 rounded-xl flex items-center justify-between gap-1 border border-emerald-300 text-center shadow-xs" style={{ backgroundColor: '#f0fdf4', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ flex: 1, textAlign: 'center', minWidth: 0, padding: '0 4px' }}>
+                <div className="text-[10px] sm:text-[11px] font-bold text-emerald-900" style={{ color: '#065f46' }}>এন্ট্রি সংখ্যা</div>
+                <div className="text-xs sm:text-base font-extrabold text-blue-800 mt-0.5 break-words" style={{ color: '#1e40af' }}>{entryCount} টি</div>
               </div>
-              <div style={{ width: '1px', height: '32px', backgroundColor: '#a7f3d0' }}></div>
-              <div style={{ flex: 1, textAlign: 'center' }}>
-                <div className="text-[11px] font-bold text-emerald-900" style={{ color: '#065f46' }}>মোট পরিশোধিত</div>
-                <div className="text-base sm:text-lg font-extrabold text-emerald-700 mt-0.5" style={{ color: '#047857' }}>৳{Utils.toCleanString(group.totalPaid)}</div>
+              <div style={{ width: '1px', height: '32px', backgroundColor: '#a7f3d0', flexShrink: 0 }}></div>
+              <div style={{ flex: 1, textAlign: 'center', minWidth: 0, padding: '0 4px' }}>
+                <div className="text-[10px] sm:text-[11px] font-bold text-emerald-900" style={{ color: '#065f46' }}>কাজের পরিমাণ</div>
+                <div className="text-xs sm:text-base font-extrabold text-amber-800 mt-0.5 break-words" style={{ color: '#92400e' }}>{workQtyText}</div>
               </div>
-              <div style={{ width: '1px', height: '32px', backgroundColor: '#a7f3d0' }}></div>
-              <div style={{ flex: 1, textAlign: 'center' }}>
-                <div className="text-[11px] font-bold text-emerald-900" style={{ color: '#065f46' }}>মোট বকেয়া</div>
-                <div className="text-base sm:text-lg font-extrabold text-red-600 mt-0.5" style={{ color: '#dc2626' }}>৳{Utils.toCleanString(group.totalDue)}</div>
+              <div style={{ width: '1px', height: '32px', backgroundColor: '#a7f3d0', flexShrink: 0 }}></div>
+              <div style={{ flex: 1, textAlign: 'center', minWidth: 0, padding: '0 4px' }}>
+                <div className="text-[10px] sm:text-[11px] font-bold text-emerald-900" style={{ color: '#065f46' }}>মোট বিল</div>
+                <div className="text-xs sm:text-base font-extrabold text-slate-900 mt-0.5 break-words" style={{ color: '#0f172a' }}>৳{Utils.toCleanString(group.totalBill)}</div>
+              </div>
+              <div style={{ width: '1px', height: '32px', backgroundColor: '#a7f3d0', flexShrink: 0 }}></div>
+              <div style={{ flex: 1, textAlign: 'center', minWidth: 0, padding: '0 4px' }}>
+                <div className="text-[10px] sm:text-[11px] font-bold text-emerald-900" style={{ color: '#065f46' }}>মোট পরিশোধিত</div>
+                <div className="text-xs sm:text-base font-extrabold text-emerald-700 mt-0.5 break-words" style={{ color: '#047857' }}>৳{Utils.toCleanString(group.totalPaid)}</div>
+              </div>
+              <div style={{ width: '1px', height: '32px', backgroundColor: '#a7f3d0', flexShrink: 0 }}></div>
+              <div style={{ flex: 1, textAlign: 'center', minWidth: 0, padding: '0 4px' }}>
+                <div className="text-[10px] sm:text-[11px] font-bold text-emerald-900" style={{ color: '#065f46' }}>মোট বকেয়া</div>
+                <div className="text-xs sm:text-base font-extrabold text-red-600 mt-0.5 break-words" style={{ color: '#dc2626' }}>৳{Utils.toCleanString(group.totalDue)}</div>
               </div>
             </div>
 
