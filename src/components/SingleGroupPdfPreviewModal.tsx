@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { X, FileText, Download, Printer, User, Phone, MapPin, Calendar, Wrench, Loader2 } from 'lucide-react';
+import { X, FileText, Download, Printer, User, Phone, MapPin, Calendar, Wrench, Loader2, Clock } from 'lucide-react';
 import { GroupedHisab, GroupByMode } from '../types';
 import { exportDomToPdf, exportSingleGroupPdf } from '../util/pdfUtils';
 import { Utils } from '../util/utils';
@@ -17,6 +17,11 @@ export const SingleGroupPdfPreviewModal: React.FC<SingleGroupPdfPreviewModalProp
 }) => {
   const reportRef = useRef<HTMLDivElement>(null);
   const [isExporting, setIsExporting] = useState(false);
+  const [hourStatementMode, setHourStatementMode] = useState<'details' | 'raw'>('details');
+
+  const hasHourItems =
+    (group.hisabType || '').toLowerCase().includes('hour') ||
+    group.items.some(item => (item.hisabType || '').toLowerCase().includes('hour'));
 
   const handleDownload = async () => {
     if (!reportRef.current) return;
@@ -75,6 +80,40 @@ export const SingleGroupPdfPreviewModal: React.FC<SingleGroupPdfPreviewModalProp
             <X size={18} />
           </button>
         </div>
+
+        {/* Hour Work Statement Toggle Bar (Preview-only, not included in PDF) */}
+        {hasHourItems && (
+          <div className="bg-emerald-50/90 border-b border-emerald-200/80 px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0 print:hidden">
+            <div className="flex items-center space-x-1.5 text-xs font-semibold text-emerald-900">
+              <Clock size={14} className="text-[#1B5E20] shrink-0" />
+              <span>কাজের বক্তব্য কলাম:</span>
+            </div>
+            <div className="inline-flex bg-white p-0.5 rounded-xl border border-emerald-200 shadow-2xs">
+              <button
+                type="button"
+                onClick={() => setHourStatementMode('details')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  hourStatementMode === 'details'
+                    ? 'bg-[#1B5E20] text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-emerald-50'
+                }`}
+              >
+                মেয়াদের বিস্তারিত (Details)
+              </button>
+              <button
+                type="button"
+                onClick={() => setHourStatementMode('raw')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  hourStatementMode === 'raw'
+                    ? 'bg-[#1B5E20] text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-emerald-50'
+                }`}
+              >
+                মূল সময়সূচী (Statement)
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Printable Document Preview Container */}
         <div className="p-3 sm:p-5 overflow-y-auto space-y-4 bg-slate-100/80 flex-1">
@@ -205,32 +244,41 @@ export const SingleGroupPdfPreviewModal: React.FC<SingleGroupPdfPreviewModalProp
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
-                  {group.items.map((item, idx) => (
-                    <tr
-                      key={item.id}
-                      className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-100'}
-                      style={{ backgroundColor: idx % 2 === 0 ? '#ffffff' : '#f1f5f9', color: '#1e293b' }}
-                    >
-                      {isDateWorkMode ? (
-                        <>
-                          <td className="p-3 font-semibold text-slate-900 break-words" style={{ color: '#0f172a' }}>{item.name || '-'}</td>
-                          <td className="p-3 text-slate-600 font-mono text-xs break-words whitespace-pre-wrap" style={{ color: '#475569' }}>{item.stm || '-'}</td>
-                        </>
-                      ) : (
-                        <>
-                          <td className="p-3 whitespace-nowrap text-slate-600 font-medium" style={{ color: '#475569' }}>{item.date || '-'}</td>
-                          <td className="p-3 text-slate-600 font-mono text-xs break-words whitespace-pre-wrap" style={{ color: '#475569' }}>{item.stm || '-'}</td>
-                        </>
-                      )}
-                      <td className="p-3 whitespace-nowrap text-slate-700 text-center" style={{ color: '#334155' }}>{item.unit || '-'}</td>
-                      <td className="p-3 whitespace-nowrap text-slate-700 text-right" style={{ color: '#334155' }}>৳{Utils.toCleanString(item.rate || 0)}</td>
-                      <td className="p-3 text-slate-700 whitespace-pre-wrap" style={{ color: '#334155' }}>{item.billStm || '-'}</td>
-                      <td className="p-3 whitespace-nowrap font-bold text-slate-900 text-right" style={{ color: '#0f172a' }}>৳{Utils.toCleanString(item.bill || 0)}</td>
-                      <td className="p-3 text-slate-700 whitespace-pre-wrap" style={{ color: '#334155' }}>{item.paidStm || '-'}</td>
-                      <td className="p-3 whitespace-nowrap font-bold text-emerald-700 text-right" style={{ color: '#047857' }}>৳{Utils.toCleanString(item.paid || 0)}</td>
-                      <td className="p-3 whitespace-nowrap font-bold text-red-600 text-right" style={{ color: '#dc2626' }}>৳{Utils.toCleanString(item.due || 0)}</td>
-                    </tr>
-                  ))}
+                  {group.items.map((item, idx) => {
+                    const isHourItem = (item.hisabType || group.hisabType || '').toLowerCase().includes('hour');
+                    const hourDetails =
+                      isHourItem && hourStatementMode === 'details' && item.stm
+                        ? Utils.parseStartStopDetails(item.stm)
+                        : '';
+                    const workStatementDisplay = hourDetails || item.stm || '-';
+
+                    return (
+                      <tr
+                        key={item.id}
+                        className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-100'}
+                        style={{ backgroundColor: idx % 2 === 0 ? '#ffffff' : '#f1f5f9', color: '#1e293b' }}
+                      >
+                        {isDateWorkMode ? (
+                          <>
+                            <td className="p-3 font-semibold text-slate-900 break-words" style={{ color: '#0f172a' }}>{item.name || '-'}</td>
+                            <td className="p-3 text-slate-600 font-mono text-xs break-words whitespace-pre-wrap" style={{ color: '#475569' }}>{workStatementDisplay}</td>
+                          </>
+                        ) : (
+                          <>
+                            <td className="p-3 whitespace-nowrap text-slate-600 font-medium" style={{ color: '#475569' }}>{item.date || '-'}</td>
+                            <td className="p-3 text-slate-600 font-mono text-xs break-words whitespace-pre-wrap" style={{ color: '#475569' }}>{workStatementDisplay}</td>
+                          </>
+                        )}
+                        <td className="p-3 whitespace-nowrap text-slate-700 text-center" style={{ color: '#334155' }}>{item.unit || '-'}</td>
+                        <td className="p-3 whitespace-nowrap text-slate-700 text-right" style={{ color: '#334155' }}>৳{Utils.toCleanString(item.rate || 0)}</td>
+                        <td className="p-3 text-slate-700 whitespace-pre-wrap" style={{ color: '#334155' }}>{item.billStm || '-'}</td>
+                        <td className="p-3 whitespace-nowrap font-bold text-slate-900 text-right" style={{ color: '#0f172a' }}>৳{Utils.toCleanString(item.bill || 0)}</td>
+                        <td className="p-3 text-slate-700 whitespace-pre-wrap" style={{ color: '#334155' }}>{item.paidStm || '-'}</td>
+                        <td className="p-3 whitespace-nowrap font-bold text-emerald-700 text-right" style={{ color: '#047857' }}>৳{Utils.toCleanString(item.paid || 0)}</td>
+                        <td className="p-3 whitespace-nowrap font-bold text-red-600 text-right" style={{ color: '#dc2626' }}>৳{Utils.toCleanString(item.due || 0)}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
