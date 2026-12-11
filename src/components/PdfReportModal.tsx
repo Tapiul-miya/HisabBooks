@@ -62,84 +62,172 @@ export const PdfReportModal: React.FC<PdfReportModalProps> = ({
             className="bg-[#ffffff] p-6 sm:p-8 rounded-2xl border-2 border-emerald-800/20 space-y-5 shadow-md w-full"
             style={{ backgroundColor: '#ffffff', color: '#1e293b' }}
           >
-            <div className="border-b-2 border-emerald-700/20 pb-4 flex justify-between items-center">
+            <div className="border-b-2 border-[#1B5E20]/50 pb-4 flex justify-between items-center" style={{ borderBottom: '2px solid rgba(27, 94, 32, 0.45)' }}>
               <div>
                 <div className="flex items-center space-x-2">
-                  <span className="bg-[#1B5E20] text-white p-1.5 rounded-lg">
+                  <span className="bg-[#1B5E20] text-white p-1.5 rounded-lg" style={{ backgroundColor: '#1B5E20', color: '#ffffff' }}>
                     <FileText size={18} />
                   </span>
-                  <h1 className="text-xl sm:text-2xl font-bold text-[#1B5E20]" style={{ color: '#1B5E20' }}>
+                  <h1 className="text-2xl sm:text-3xl font-bold text-[#1B5E20]" style={{ color: '#1B5E20' }}>
                     হিসাব খাতা - সার্বিক হিসাব বিবরণী
                   </h1>
                 </div>
-                <p className="text-xs text-slate-500 mt-1">তারিখ: {new Date().toLocaleDateString('bn-BD')} | সময়: {new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</p>
+                <p className="text-sm text-slate-500 mt-1">তারিখ: {new Date().toLocaleDateString('bn-BD')} | সময়: {new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</p>
               </div>
               <div className="text-right">
-                <div className="bg-[#1B5E20] text-white text-xs font-bold px-3.5 py-1.5 rounded-lg shadow-xs inline-block" style={{ backgroundColor: '#1B5E20', color: '#ffffff' }}>
+                <div className="bg-[#1B5E20] text-white text-sm font-bold px-3.5 py-1.5 rounded-lg shadow-xs inline-block" style={{ backgroundColor: '#1B5E20', color: '#ffffff' }}>
                   সর্বমোট এন্ট্রি: {groupedList.flatMap(g => g.items).length} টি
                 </div>
               </div>
             </div>
 
-            <div className="bg-[#f0fdf4] p-4 rounded-xl flex items-center justify-between border border-emerald-300 text-center shadow-xs" style={{ backgroundColor: '#f0fdf4', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div className="bg-white p-4 rounded-xl flex items-center justify-between border border-slate-500 text-center shadow-xs" style={{ backgroundColor: '#ffffff', borderColor: '#64748b', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div style={{ flex: 1, textAlign: 'center' }}>
-                <div className="text-[11px] font-bold text-emerald-900" style={{ color: '#065f46' }}>মোট বিল</div>
-                <div className="text-base sm:text-lg font-extrabold text-slate-900 mt-0.5" style={{ color: '#0f172a' }}>৳{Utils.toCleanString(totalBill)}</div>
+                <div className="text-xs sm:text-sm font-bold text-emerald-900" style={{ color: '#065f46' }}>মোট বিল</div>
+                <div className="text-base sm:text-xl font-extrabold text-slate-900 mt-0.5" style={{ color: '#0f172a' }}>৳{Utils.toCleanString(totalBill)}</div>
               </div>
-              <div style={{ width: '1px', height: '32px', backgroundColor: '#a7f3d0' }}></div>
+              <div style={{ width: '1px', height: '36px', backgroundColor: '#a7f3d0' }}></div>
               <div style={{ flex: 1, textAlign: 'center' }}>
-                <div className="text-[11px] font-bold text-emerald-900" style={{ color: '#065f46' }}>মোট পরিশোধিত</div>
-                <div className="text-base sm:text-lg font-extrabold text-emerald-700 mt-0.5" style={{ color: '#047857' }}>৳{Utils.toCleanString(totalPaid)}</div>
+                <div className="text-xs sm:text-sm font-bold text-emerald-900" style={{ color: '#065f46' }}>মোট পরিশোধিত</div>
+                <div className="text-base sm:text-xl font-extrabold text-emerald-700 mt-0.5" style={{ color: '#047857' }}>৳{Utils.toCleanString(totalPaid)}</div>
               </div>
-              <div style={{ width: '1px', height: '32px', backgroundColor: '#a7f3d0' }}></div>
+              <div style={{ width: '1px', height: '36px', backgroundColor: '#a7f3d0' }}></div>
               <div style={{ flex: 1, textAlign: 'center' }}>
-                <div className="text-[11px] font-bold text-emerald-900" style={{ color: '#065f46' }}>মোট বকেয়া</div>
-                <div className="text-base sm:text-lg font-extrabold text-red-600 mt-0.5" style={{ color: '#dc2626' }}>৳{Utils.toCleanString(totalDue)}</div>
+                <div className="text-xs sm:text-sm font-bold text-emerald-900" style={{ color: '#065f46' }}>মোট বকেয়া</div>
+                <div className="text-base sm:text-xl font-extrabold text-red-600 mt-0.5" style={{ color: '#dc2626' }}>৳{Utils.toCleanString(totalDue)}</div>
               </div>
             </div>
 
-            <div className="overflow-x-auto border border-slate-300 rounded-xl shadow-xs">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead>
-                  <tr className="bg-[#1B5E20] text-white" style={{ backgroundColor: '#1B5E20', color: '#ffffff' }}>
-                    <th className="p-3 border-b border-emerald-800 font-bold text-white uppercase tracking-wider" style={{ backgroundColor: '#1B5E20', color: '#ffffff' }}>তারিখ</th>
-                    <th className="p-3 border-b border-emerald-800 font-bold text-white uppercase tracking-wider" style={{ backgroundColor: '#1B5E20', color: '#ffffff' }}>নাম</th>
-                    <th className="p-3 border-b border-emerald-800 font-bold text-white uppercase tracking-wider" style={{ backgroundColor: '#1B5E20', color: '#ffffff' }}>হিসাবের ধরন</th>
-                    <th className="p-3 border-b border-emerald-800 font-bold text-white uppercase tracking-wider" style={{ backgroundColor: '#1B5E20', color: '#ffffff' }}>কাজের বক্তব্য</th>
-                    <th className="p-3 border-b border-emerald-800 font-bold text-white uppercase tracking-wider" style={{ backgroundColor: '#1B5E20', color: '#ffffff' }}>পরিমাণ</th>
-                    <th className="p-3 border-b border-emerald-800 font-bold text-white uppercase tracking-wider text-right" style={{ backgroundColor: '#1B5E20', color: '#ffffff' }}>দর</th>
-                    <th className="p-3 border-b border-emerald-800 font-bold text-white uppercase tracking-wider" style={{ backgroundColor: '#1B5E20', color: '#ffffff' }}>অতিরিক্ত বিলের তথ্য</th>
-                    <th className="p-3 border-b border-emerald-800 font-bold text-white uppercase tracking-wider text-right" style={{ backgroundColor: '#1B5E20', color: '#ffffff' }}>মোট বিল</th>
-                    <th className="p-3 border-b border-emerald-800 font-bold text-white uppercase tracking-wider" style={{ backgroundColor: '#1B5E20', color: '#ffffff' }}>টাকা পরিশোধের বিবরণ</th>
-                    <th className="p-3 border-b border-emerald-800 font-bold text-white uppercase tracking-wider text-right" style={{ backgroundColor: '#1B5E20', color: '#ffffff' }}>পরিশোধিত</th>
-                    <th className="p-3 border-b border-emerald-800 font-bold text-white uppercase tracking-wider text-right" style={{ backgroundColor: '#1B5E20', color: '#ffffff' }}>বকেয়া</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {groupedList.flatMap(g => g.items).map((item, idx) => (
-                    <tr
-                      key={item.id}
-                      className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-100'}
-                      style={{ backgroundColor: idx % 2 === 0 ? '#ffffff' : '#f1f5f9', color: '#1e293b' }}
-                    >
-                      <td className="p-3 text-slate-600 font-medium whitespace-nowrap" style={{ color: '#475569' }}>{item.date || '-'}</td>
-                      <td className="p-3 font-semibold text-slate-900" style={{ color: '#0f172a' }}>{item.name || '-'}</td>
-                      <td className="p-3 text-slate-700 whitespace-nowrap" style={{ color: '#334155' }}>{item.workDetails || item.hisabType || '-'}</td>
-                      <td className="p-3 text-slate-700" style={{ color: '#334155' }}>{item.stm || '-'}</td>
-                      <td className="p-3 text-slate-700 whitespace-nowrap" style={{ color: '#334155' }}>{item.unit || '-'}</td>
-                      <td className="p-3 font-medium text-slate-900 whitespace-nowrap text-right" style={{ color: '#0f172a' }}>৳{Utils.toCleanString(item.rate || 0)}</td>
-                      <td className="p-3 text-slate-700 whitespace-pre-wrap" style={{ color: '#334155' }}>{item.billStm || '-'}</td>
-                      <td className="p-3 font-bold text-slate-900 whitespace-nowrap text-right" style={{ color: '#0f172a' }}>৳{Utils.toCleanString(item.bill || 0)}</td>
-                      <td className="p-3 text-slate-700 whitespace-pre-wrap" style={{ color: '#334155' }}>{item.paidStm || '-'}</td>
-                      <td className="p-3 font-bold text-emerald-700 whitespace-nowrap text-right" style={{ color: '#047857' }}>৳{Utils.toCleanString(item.paid || 0)}</td>
-                      <td className="p-3 font-bold text-red-600 whitespace-nowrap text-right" style={{ color: '#dc2626' }}>৳{Utils.toCleanString(item.due || 0)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="space-y-4">
+              {groupedList.flatMap(g => g.items).map((item) => (
+                <div
+                  key={item.id}
+                  data-pdf-block="true"
+                  className="rounded-xl border border-slate-500 overflow-hidden bg-white shadow-xs"
+                  style={{ backgroundColor: '#ffffff', borderColor: '#64748b' }}
+                >
+                  <table
+                    data-pdf-card-table="true"
+                    className="w-full text-left text-sm border-collapse"
+                    style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}
+                  >
+                    <colgroup>
+                      <col style={{ width: '40%' }} />
+                      <col style={{ width: '28%' }} />
+                      <col style={{ width: '32%' }} />
+                    </colgroup>
+                    <thead>
+                      <tr className="bg-[#1B5E20] text-white" style={{ backgroundColor: '#1B5E20', color: '#ffffff' }}>
+                        <th
+                          className="px-3 py-2.5 font-bold text-white border-r border-white/25"
+                          style={{ backgroundColor: '#1B5E20', color: '#ffffff', borderRight: '1px solid rgba(255,255,255,0.25)' }}
+                        >
+                          কাজের বক্তব্য
+                        </th>
+                        <th
+                          className="px-3 py-2.5 font-bold text-white border-r border-white/25"
+                          style={{ backgroundColor: '#1B5E20', color: '#ffffff', borderRight: '1px solid rgba(255,255,255,0.25)' }}
+                        >
+                          অতিরিক্ত বিলের তথ্য
+                        </th>
+                        <th
+                          className="px-3 py-2.5 font-bold text-white"
+                          style={{ backgroundColor: '#1B5E20', color: '#ffffff' }}
+                        >
+                          টাকা পরিশোধের বিবরণ
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr
+                        data-pdf-preserve-bg="true"
+                        className="bg-slate-50 border-b border-slate-300"
+                        style={{ backgroundColor: '#f8fafc' }}
+                      >
+                        <td
+                          colSpan={3}
+                          data-pdf-meta-bar="true"
+                          className="px-3 py-2 border-b border-slate-300 text-slate-700"
+                          style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #cbd5e1', color: '#334155' }}
+                        >
+                          <div
+                            className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:text-[13px]"
+                            style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 8px' }}
+                          >
+                            <span className="whitespace-nowrap font-medium text-slate-800" style={{ color: '#1e293b', whiteSpace: 'nowrap' }}>
+                              <span className="text-slate-600 font-normal" style={{ color: '#475569' }}>তারিখ:</span>{' '}
+                              <span className="font-semibold text-slate-800" style={{ color: '#1e293b' }}>{item.date || '-'}</span>
+                            </span>
+                            <span className="text-slate-300 select-none" style={{ color: '#cbd5e1' }}>|</span>
+                            <span className="whitespace-nowrap font-medium text-slate-800" style={{ color: '#1e293b', whiteSpace: 'nowrap' }}>
+                              <span className="text-slate-600 font-normal" style={{ color: '#475569' }}>নাম:</span>{' '}
+                              <span className="font-bold text-slate-900" style={{ color: '#0f172a' }}>{item.name || '-'}</span>
+                            </span>
+                            <span className="text-slate-300 select-none" style={{ color: '#cbd5e1' }}>|</span>
+                            <span className="whitespace-nowrap font-medium text-slate-800" style={{ color: '#1e293b', whiteSpace: 'nowrap' }}>
+                              <span className="text-slate-600 font-normal" style={{ color: '#475569' }}>ধরন:</span>{' '}
+                              <span className="font-semibold text-slate-800" style={{ color: '#1e293b' }}>{item.workDetails || item.hisabType || '-'}</span>
+                            </span>
+                            <span className="text-slate-300 select-none" style={{ color: '#cbd5e1' }}>|</span>
+                            <span className="whitespace-nowrap font-medium text-slate-800" style={{ color: '#1e293b', whiteSpace: 'nowrap' }}>
+                              <span className="text-slate-600 font-normal" style={{ color: '#475569' }}>পরিমাণ:</span>{' '}
+                              <span className="font-semibold text-slate-800" style={{ color: '#1e293b' }}>{item.unit || '-'}</span>
+                            </span>
+                            <span className="text-slate-300 select-none" style={{ color: '#cbd5e1' }}>|</span>
+                            <span className="whitespace-nowrap font-medium text-slate-800" style={{ color: '#1e293b', whiteSpace: 'nowrap' }}>
+                              <span className="text-slate-600 font-normal" style={{ color: '#475569' }}>দর:</span>{' '}
+                              <span className="font-semibold text-slate-800" style={{ color: '#1e293b' }}>৳{Utils.toCleanString(item.rate || 0)}</span>
+                            </span>
+                            <span className="text-slate-300 select-none" style={{ color: '#cbd5e1' }}>|</span>
+                            <span className="whitespace-nowrap font-bold text-slate-900" style={{ color: '#0f172a', whiteSpace: 'nowrap' }}>
+                              <span className="text-slate-600 font-normal" style={{ color: '#475569' }}>বিল:</span>{' '}
+                              <span className="font-bold text-slate-900" style={{ color: '#0f172a' }}>৳{Utils.toCleanString(item.bill || 0)}</span>
+                            </span>
+                            <span className="text-slate-300 select-none" style={{ color: '#cbd5e1' }}>|</span>
+                            <span className="whitespace-nowrap font-bold text-emerald-700" style={{ color: '#047857', whiteSpace: 'nowrap' }}>
+                              <span className="font-semibold" style={{ color: '#047857' }}>পরিশোধিত:</span>{' '}
+                              <span className="font-bold" style={{ color: '#047857' }}>৳{Utils.toCleanString(item.paid || 0)}</span>
+                            </span>
+                            <span className="text-slate-300 select-none" style={{ color: '#cbd5e1' }}>|</span>
+                            <span className="whitespace-nowrap font-bold text-red-600" style={{ color: '#dc2626', whiteSpace: 'nowrap' }}>
+                              <span className="font-semibold" style={{ color: '#dc2626' }}>বকেয়া:</span>{' '}
+                              <span className="font-bold" style={{ color: '#dc2626' }}>৳{Utils.toCleanString(item.due || 0)}</span>
+                            </span>
+                          </div>
+                        </td>
+                      </tr>
+
+                      <tr
+                        data-pdf-preserve-bg="true"
+                        className="bg-white"
+                        style={{ backgroundColor: '#ffffff', color: '#1e293b' }}
+                      >
+                        <td
+                          className="px-3 py-3 text-slate-800 text-sm break-words whitespace-pre-wrap align-middle"
+                          style={{ color: '#1e293b', backgroundColor: '#ffffff', verticalAlign: 'middle' }}
+                        >
+                          {item.stm || '-'}
+                        </td>
+                        <td
+                          className="px-3 py-3 text-slate-700 text-sm break-words whitespace-pre-wrap align-middle"
+                          style={{ color: '#334155', backgroundColor: '#ffffff', verticalAlign: 'middle' }}
+                        >
+                          {item.billStm || '-'}
+                        </td>
+                        <td
+                          className="px-3 py-3 text-slate-700 text-sm break-words whitespace-pre-wrap align-middle"
+                          style={{ color: '#334155', backgroundColor: '#ffffff', verticalAlign: 'middle' }}
+                        >
+                          {item.paidStm || '-'}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              ))}
             </div>
 
-            <div className="pt-4 border-t border-slate-200 flex justify-between items-center text-[11px] text-slate-500">
+            <div data-pdf-block="true" className="pt-4 border-t border-slate-200 flex justify-between items-center text-xs sm:text-sm text-slate-500">
               <div>সঠিক হিসাব ও স্বচ্ছতা নিশ্চিতকরণে প্রস্তুতকৃত বিবরণী</div>
               <div>স্বাক্ষর: ___________________________</div>
             </div>

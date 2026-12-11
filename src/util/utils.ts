@@ -230,19 +230,93 @@ export namespace Utils {
   /**
    * Parses multi-session time string e.g. "Ramen(10:20pm to 11:20pm)+(01:20pm to 03:20pm)+sourav(04:00pm to 05:00pm)"
    * Returns formatted details like "Ramen(60M+120M)=180M + sourav(60M)"
+   * Also preserves backtick annotations like `2trip` attached after a session or group.
    */
   export function parseStartStopDetails(input: string): string {
     if (!input) return "";
     try {
+      const backticks: string[] = [];
+      const maskedInput = input.replace(/`[^`]*(`|$)/g, (m) => {
+        const idx = backticks.length;
+        backticks.push(m);
+        return `\uE000${idx}\uE001`;
+      });
       const cleanInput = input.replace(/`[^`]*(`|$)/g, '');
+
+      const restoreTokens = (text: string) =>
+        text.replace(/\uE000(\d+)\uE001/g, (_m, i) => backticks[Number(i)] || '');
+
+      const extractTokens = (text: string) => {
+        const found: string[] = [];
+        for (const m of text.matchAll(/\uE000(\d+)\uE001/g)) {
+          const val = backticks[Number(m[1])];
+          if (val) found.push(val);
+        }
+        return found.join(' ');
+      };
+
       const regex = getTimeRangeRegex();
-      const matches = Array.from(cleanInput.matchAll(regex));
+      const matches = Array.from(maskedInput.matchAll(regex));
 
       if (matches.length === 0) return "";
+
+      interface ParsedMatch {
+        operator: string;
+        op: '+' | '-';
+        prefix: string;
+        mins: number;
+        trailingTag: string;
+      }
+
+      const parsedMatches: ParsedMatch[] = matches.map((match, idx) => {
+        const operator = match[1].trim();
+        const op: '+' | '-' = operator === '-' ? '-' : '+';
+        let rawPrefix = match[2] || '';
+
+        // If backtick tokens immediately followed the previous ')' without +/-/newline,
+        // move leading backtick tokens from this match's prefix to the previous match's trailingTag.
+        const leadingTokensMatch = rawPrefix.match(/^((?:\s*\uE000\d+\uE001)+)/);
+        let stolenLeadingTokens = '';
+        if (leadingTokensMatch && idx > 0) {
+          stolenLeadingTokens = extractTokens(leadingTokensMatch[1]);
+          rawPrefix = rawPrefix.slice(leadingTokensMatch[1].length);
+        }
+
+        const prefix = restoreTokens(rawPrefix).trim();
+        const startRaw = match[3] || match[5] || '';
+        const stopRaw = match[4] || match[6] || '';
+        const mins = Math.round((calculateSingleIntervalMinutes(startRaw, stopRaw) + Number.EPSILON) * 100) / 100;
+
+        const matchStart = match.index ?? 0;
+        const matchEnd = matchStart + match[0].length;
+        const nextStart = idx + 1 < matches.length ? (matches[idx + 1].index ?? maskedInput.length) : maskedInput.length;
+        const gap = maskedInput.slice(matchEnd, nextStart);
+        const trailingTag = extractTokens(gap);
+
+        return {
+          operator,
+          op,
+          prefix,
+          mins,
+          trailingTag,
+          // Store temporarily so we can attach stolenLeadingTokens to the previous item
+          _stolenForPrev: stolenLeadingTokens,
+        } as ParsedMatch & { _stolenForPrev: string };
+      }) as (ParsedMatch & { _stolenForPrev?: string })[];
+
+      for (let i = 1; i < parsedMatches.length; i++) {
+        const extra = (parsedMatches[i] as ParsedMatch & { _stolenForPrev?: string })._stolenForPrev;
+        if (extra) {
+          parsedMatches[i - 1].trailingTag = parsedMatches[i - 1].trailingTag
+            ? `${parsedMatches[i - 1].trailingTag} ${extra}`
+            : extra;
+        }
+      }
 
       interface SessionTerm {
         op: '+' | '-';
         mins: number;
+        tag: string;
       }
 
       interface SessionGroup {
@@ -253,38 +327,36 @@ export namespace Utils {
 
       const groups: SessionGroup[] = [];
 
-      matches.forEach((match) => {
-        const operator = match[1].trim();
-        const op: '+' | '-' = operator === '-' ? '-' : '+';
-        const prefix = (match[2] || '').trim();
-        const startRaw = match[3] || match[5] || '';
-        const stopRaw = match[4] || match[6] || '';
-
-        const mins = Math.round((calculateSingleIntervalMinutes(startRaw, stopRaw) + Number.EPSILON) * 100) / 100;
-
-        if (prefix) {
+      parsedMatches.forEach((item) => {
+        if (item.prefix) {
           groups.push({
-            groupOp: groups.length === 0 ? (operator === '-' ? '-' : '') : op,
-            prefix,
-            terms: [{ op: '+', mins }],
+            groupOp: groups.length === 0 ? (item.operator === '-' ? '-' : '') : item.op,
+            prefix: item.prefix,
+            terms: [{ op: '+', mins: item.mins, tag: item.trailingTag }],
           });
         } else {
           const activeGroup = groups[groups.length - 1];
           if (activeGroup && activeGroup.groupOp !== '-') {
-            activeGroup.terms.push({ op, mins });
+            activeGroup.terms.push({ op: item.op, mins: item.mins, tag: item.trailingTag });
           } else {
             groups.push({
-              groupOp: groups.length === 0 ? (operator === '-' ? '-' : '') : op,
+              groupOp: groups.length === 0 ? (item.operator === '-' ? '-' : '') : item.op,
               prefix: '',
-              terms: [{ op: '+', mins }],
+              terms: [{ op: '+', mins: item.mins, tag: item.trailingTag }],
             });
           }
         }
       });
 
       const formattedGroups = groups.map((group, idx) => {
+        const lastIndex = group.terms.length - 1;
+        const groupEndTag = group.terms[lastIndex]?.tag || '';
+
         const inner = group.terms
-          .map((t, tIdx) => (tIdx === 0 ? `${t.mins}M` : `${t.op}${t.mins}M`))
+          .map((t, tIdx) => {
+            const termTag = tIdx < lastIndex && t.tag ? t.tag : '';
+            return tIdx === 0 ? `${t.mins}M${termTag}` : `${t.op}${t.mins}M${termTag}`;
+          })
           .join('');
 
         let totalGroupMins = 0;
@@ -295,8 +367,8 @@ export namespace Utils {
 
         const sumSuffix = group.terms.length > 1 ? `=${totalGroupMins}M` : '';
         const block = group.prefix
-          ? `${group.prefix}(${inner})${sumSuffix}`
-          : `(${inner})${sumSuffix}`;
+          ? `${group.prefix}(${inner})${sumSuffix}${groupEndTag}`
+          : `(${inner})${sumSuffix}${groupEndTag}`;
 
         if (idx === 0) {
           return group.groupOp === '-' ? `-${block}` : block;
