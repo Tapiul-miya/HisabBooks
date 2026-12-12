@@ -365,20 +365,20 @@ export const SingleGroupPdfPreviewModal: React.FC<SingleGroupPdfPreviewModalProp
                           style={{ backgroundColor: '#ffffff', color: '#1e293b' }}
                         >
                           <td
-                            className="px-3 py-3 text-slate-800 text-sm break-words whitespace-pre-wrap align-middle"
-                            style={{ color: '#1e293b', backgroundColor: '#ffffff', verticalAlign: 'middle' }}
+                            className="px-3 py-3 text-slate-800 text-sm leading-relaxed break-words whitespace-pre-wrap align-middle"
+                            style={{ color: '#1e293b', backgroundColor: '#ffffff', verticalAlign: 'middle', lineHeight: '1.55' }}
                           >
                             {workStatementDisplay}
                           </td>
                           <td
-                            className="px-3 py-3 text-slate-700 text-sm break-words whitespace-pre-wrap align-middle"
-                            style={{ color: '#334155', backgroundColor: '#ffffff', verticalAlign: 'middle' }}
+                            className="px-3 py-3 text-slate-700 text-sm leading-relaxed break-words whitespace-pre-wrap align-middle"
+                            style={{ color: '#334155', backgroundColor: '#ffffff', verticalAlign: 'middle', lineHeight: '1.55' }}
                           >
                             {item.billStm || '-'}
                           </td>
                           <td
-                            className="px-3 py-3 text-slate-700 text-sm break-words whitespace-pre-wrap align-middle"
-                            style={{ color: '#334155', backgroundColor: '#ffffff', verticalAlign: 'middle' }}
+                            className="px-3 py-3 text-slate-700 text-sm leading-relaxed break-words whitespace-pre-wrap align-middle"
+                            style={{ color: '#334155', backgroundColor: '#ffffff', verticalAlign: 'middle', lineHeight: '1.55' }}
                           >
                             {item.paidStm || '-'}
                           </td>

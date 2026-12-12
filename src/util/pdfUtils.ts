@@ -513,25 +513,127 @@ export const exportDomToPdf = async (
       bottom: b.bottom * scaleY
     }));
 
+    // Helper: finds a clean horizontal whitespace band in the canvas at or just above candidateY
+    // so multi-line text inside tall rows is never sliced horizontally across letters.
+    const canvasCtx = canvas.getContext('2d', { willReadFrequently: true });
+    const findSafeWhitespaceCutY = (minY: number, candidateY: number): number => {
+      if (!canvasCtx) return candidateY;
+      const clampedCandidate = Math.min(canvas.height - 1, Math.floor(candidateY));
+      const scanStart = Math.max(Math.floor(minY) + 40, clampedCandidate - 180);
+      const scanEnd = Math.min(canvas.height - 1, clampedCandidate + 4);
+      if (scanEnd <= scanStart) return candidateY;
+
+      const scanHeight = scanEnd - scanStart + 1;
+      const xStart = Math.floor(canvas.width * 0.04);
+      const xEnd = Math.floor(canvas.width * 0.96);
+
+      try {
+        const imgData = canvasCtx.getImageData(0, scanStart, canvas.width, scanHeight).data;
+        const darkCounts = new Int32Array(scanHeight);
+
+        for (let row = 0; row < scanHeight; row++) {
+          let dark = 0;
+          const rowOffset = row * canvas.width * 4;
+          for (let x = xStart; x < xEnd; x += 2) {
+            const idx = rowOffset + x * 4;
+            const r = imgData[idx];
+            const g = imgData[idx + 1];
+            const b = imgData[idx + 2];
+            if (r < 232 || g < 232 || b < 232) {
+              dark++;
+            }
+          }
+          darkCounts[row] = dark;
+        }
+
+        // Find contiguous blank runs (dark === 0) closest to candidateY
+        const candIdx = Math.min(scanHeight - 1, clampedCandidate - scanStart);
+        let bestRunCenter = -1;
+
+        let runEnd = -1;
+        for (let row = candIdx; row >= 0; row--) {
+          if (darkCounts[row] === 0) {
+            if (runEnd === -1) runEnd = row;
+          } else {
+            if (runEnd !== -1) {
+              const runStart = row + 1;
+              const runLen = runEnd - runStart + 1;
+              if (runLen >= 4) {
+                bestRunCenter = Math.floor((runStart + runEnd) / 2);
+                break;
+              }
+              runEnd = -1;
+            }
+          }
+        }
+        if (bestRunCenter === -1 && runEnd !== -1) {
+          const runLen = runEnd + 1;
+          if (runLen >= 4) {
+            bestRunCenter = Math.floor(runEnd / 2);
+          }
+        }
+
+        if (bestRunCenter !== -1) {
+          const safeY = scanStart + bestRunCenter;
+          if (safeY > minY + 30 && safeY <= candidateY) {
+            return safeY;
+          }
+        }
+
+        // Fallback: allow >= 2px clean run or minimum-darkness row above candidateY
+        runEnd = -1;
+        for (let row = candIdx; row >= 0; row--) {
+          if (darkCounts[row] === 0) {
+            if (runEnd === -1) runEnd = row;
+          } else if (runEnd !== -1) {
+            const runStart = row + 1;
+            if (runEnd - runStart + 1 >= 2) {
+              const safeY = scanStart + Math.floor((runStart + runEnd) / 2);
+              if (safeY > minY + 30 && safeY <= candidateY) return safeY;
+            }
+            runEnd = -1;
+          }
+        }
+
+        let minDark = Infinity;
+        let minDarkRow = candIdx;
+        for (let row = candIdx; row >= 0; row--) {
+          if (darkCounts[row] < minDark) {
+            minDark = darkCounts[row];
+            minDarkRow = row;
+          }
+        }
+        const fallbackY = scanStart + minDarkRow;
+        if (fallbackY > minY + 30 && fallbackY <= candidateY) {
+          return fallbackY;
+        }
+      } catch (_) {
+        // Ignore security/taint issues if any and keep candidateY
+      }
+      return candidateY;
+    };
+
     // Setup A4 jsPDF (full width 210mm)
     const pdf = new jsPDF('p', 'mm', 'a4');
     const pdfPageWidth = 210;   // mm
     const pdfPageHeight = 297;  // mm
     const marginX = 0;          // mm (full width)
-    const marginY = 3;          // mm
-    const printWidth = pdfPageWidth - marginX * 2;   // 210 mm
-    const printHeight = pdfPageHeight - marginY * 2; // 291 mm
-
-    // Max height of one PDF page in canvas pixels
-    const pxPageHeight = Math.floor((canvas.width * printHeight) / printWidth);
+    const firstPageMarginTop = 3; // mm (Page 1 already has top padding inside clone)
+    const nextPageMarginTop = 8;  // mm (Leaves clean header space for Page X of Y)
+    const marginBottom = 5;       // mm
+    const printWidth = pdfPageWidth - marginX * 2; // 210 mm
 
     const sliceCanvas = document.createElement('canvas');
     sliceCanvas.width = canvas.width;
 
     let currentY = 0;
-    const slices: { currentY: number; targetY: number; sliceHeight: number }[] = [];
+    const slices: { currentY: number; targetY: number; sliceHeight: number; marginTop: number }[] = [];
 
     while (currentY < canvas.height - 4) {
+      const marginTop = slices.length === 0 ? firstPageMarginTop : nextPageMarginTop;
+      const printHeight = pdfPageHeight - marginTop - marginBottom;
+      const pxPageHeight = Math.floor((canvas.width * printHeight) / printWidth);
+
       const maxTargetY = currentY + pxPageHeight;
       let targetY = maxTargetY;
 
@@ -551,9 +653,10 @@ export const exportDomToPdf = async (
           }
         }
 
-        // Also avoid cutting inside any individual table row
+        // Also avoid cutting inside any individual table row that fits on a page
         for (const bounds of canvasRowBounds) {
-          if (bounds.top < bestCutY - 4 && bounds.bottom > bestCutY + 4) {
+          const rowHeight = bounds.bottom - bounds.top;
+          if (rowHeight < pxPageHeight * 0.88 && bounds.top < bestCutY - 4 && bounds.bottom > bestCutY + 4) {
             const proposedCut = bounds.top - 4;
             if (proposedCut > currentY + 30 && proposedCut < bestCutY) {
               bestCutY = proposedCut;
@@ -564,21 +667,24 @@ export const exportDomToPdf = async (
         if (bestCutY > currentY + 30 && bestCutY < maxTargetY) {
           targetY = bestCutY;
         }
+
+        // Snap cut to clean blank whitespace between lines so no text is ever sliced horizontally
+        targetY = findSafeWhitespaceCutY(currentY, targetY);
       }
 
       if (targetY <= currentY) {
-        targetY = currentY + pxPageHeight;
+        targetY = maxTargetY;
       }
 
       const sliceHeight = Math.max(1, targetY - currentY);
-      slices.push({ currentY, targetY, sliceHeight });
+      slices.push({ currentY, targetY, sliceHeight, marginTop });
       currentY = targetY;
     }
 
     const totalPages = slices.length;
 
     for (let i = 0; i < totalPages; i++) {
-      const { currentY, sliceHeight } = slices[i];
+      const { currentY, sliceHeight, marginTop } = slices[i];
       sliceCanvas.height = sliceHeight;
 
       const ctx = sliceCanvas.getContext('2d');
@@ -605,12 +711,12 @@ export const exportDomToPdf = async (
         pdf.addPage();
       }
 
-      pdf.addImage(sliceDataUrl, 'JPEG', marginX, marginY, printWidth, slicePdfHeight);
+      pdf.addImage(sliceDataUrl, 'JPEG', marginX, marginTop, printWidth, slicePdfHeight);
 
-      // Add page number at the top right corner inside the page area (slightly higher and to the left)
+      // Add page number at the top right corner inside clean margin area
       pdf.setFontSize(11);
       pdf.setTextColor(100, 100, 100);
-      pdf.text(`Page ${i + 1} of ${totalPages}`, pdfPageWidth - marginX - 6, marginY + 2, { align: 'right' });
+      pdf.text(`Page ${i + 1} of ${totalPages}`, pdfPageWidth - marginX - 6, 5, { align: 'right' });
     }
 
     // Save or Share PDF
