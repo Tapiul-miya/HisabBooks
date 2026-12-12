@@ -18,6 +18,7 @@ export const SingleGroupPdfPreviewModal: React.FC<SingleGroupPdfPreviewModalProp
   const reportRef = useRef<HTMLDivElement>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [hourStatementMode, setHourStatementMode] = useState<'details' | 'raw'>('details');
+  const [withBill, setWithBill] = useState(false);
 
   const hasHourItems =
     (group.hisabType || '').toLowerCase().includes('hour') ||
@@ -64,6 +65,10 @@ export const SingleGroupPdfPreviewModal: React.FC<SingleGroupPdfPreviewModalProp
     return Utils.toCleanString(group.totalQty);
   })();
 
+  const formattedGroupWorkDetails = group.workDetails
+    ? Utils.formatGroupWorkDetails(group.workDetails)
+    : '';
+
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 z-50 overflow-y-auto animate-fade-in">
       <div className="bg-white rounded-2xl max-w-4xl w-full shadow-2xl border border-slate-100 my-4 flex flex-col max-h-[92vh] overflow-hidden">
@@ -81,39 +86,59 @@ export const SingleGroupPdfPreviewModal: React.FC<SingleGroupPdfPreviewModalProp
           </button>
         </div>
 
-        {/* Hour Work Statement Toggle Bar (Preview-only, not included in PDF) */}
-        {hasHourItems && (
-          <div className="bg-emerald-50/90 border-b border-emerald-200/80 px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0 print:hidden">
-            <div className="flex items-center space-x-1.5 text-xs font-semibold text-emerald-900">
-              <Clock size={14} className="text-[#1B5E20] shrink-0" />
-              <span>কাজের বক্তব্য কলাম:</span>
+        {/* Preview Options Toolbar (Preview-only, not included in PDF) */}
+        <div className="bg-emerald-50/90 border-b border-emerald-200/80 px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0 print:hidden">
+          {hasHourItems ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center space-x-1.5 text-xs font-semibold text-emerald-900">
+                <Clock size={14} className="text-[#1B5E20] shrink-0" />
+                <span>কাজের বক্তব্য কলাম:</span>
+              </div>
+              <div className="inline-flex bg-white p-0.5 rounded-xl border border-emerald-200 shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => setHourStatementMode('details')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    hourStatementMode === 'details'
+                      ? 'bg-[#1B5E20] text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-emerald-50'
+                  }`}
+                >
+                  মেয়াদের বিস্তারিত (Details)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHourStatementMode('raw')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    hourStatementMode === 'raw'
+                      ? 'bg-[#1B5E20] text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-emerald-50'
+                  }`}
+                >
+                  মূল সময়সূচী (Statement)
+                </button>
+              </div>
             </div>
-            <div className="inline-flex bg-white p-0.5 rounded-xl border border-emerald-200 shadow-2xs">
-              <button
-                type="button"
-                onClick={() => setHourStatementMode('details')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  hourStatementMode === 'details'
-                    ? 'bg-[#1B5E20] text-white shadow-xs'
-                    : 'text-slate-600 hover:bg-emerald-50'
-                }`}
-              >
-                মেয়াদের বিস্তারিত (Details)
-              </button>
-              <button
-                type="button"
-                onClick={() => setHourStatementMode('raw')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  hourStatementMode === 'raw'
-                    ? 'bg-[#1B5E20] text-white shadow-xs'
-                    : 'text-slate-600 hover:bg-emerald-50'
-                }`}
-              >
-                মূল সময়সূচী (Statement)
-              </button>
-            </div>
-          </div>
-        )}
+          ) : (
+            <div className="text-xs font-semibold text-emerald-900">রিপোর্ট অপশন:</div>
+          )}
+
+          <label
+            className={`inline-flex items-center space-x-2 px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition-all select-none shadow-2xs ${
+              withBill
+                ? 'bg-emerald-100 text-emerald-950 border-emerald-600'
+                : 'bg-white text-slate-700 border-emerald-200 hover:bg-emerald-50'
+            }`}
+          >
+            <input
+              type="checkbox"
+              checked={withBill}
+              onChange={(e) => setWithBill(e.target.checked)}
+              className="w-3.5 h-3.5 rounded accent-[#1B5E20] cursor-pointer"
+            />
+            <span>with bill</span>
+          </label>
+        </div>
 
         {/* Printable Document Preview Container */}
         <div className="p-3 sm:p-5 overflow-y-auto space-y-4 bg-slate-100/80 flex-1">
@@ -125,13 +150,13 @@ export const SingleGroupPdfPreviewModal: React.FC<SingleGroupPdfPreviewModalProp
             style={{ backgroundColor: '#ffffff', color: '#1e293b' }}
           >
             {/* Header / Brand */}
-            <div className="border-b-2 border-[#1B5E20]/50 pb-4 flex justify-between items-start" style={{ borderBottom: '2px solid rgba(27, 94, 32, 0.45)' }}>
+            <div className="border-b-2 border-green-600/35 pb-4 flex justify-between items-start" style={{ borderBottom: '2px solid rgba(22, 163, 74, 0.35)' }}>
               <div>
                 <div className="flex items-center space-x-2">
-                  <span className="bg-[#1B5E20] text-white p-1.5 rounded-lg" style={{ backgroundColor: '#1B5E20', color: '#ffffff' }}>
+                  <span className="bg-green-200 text-green-900 border border-green-300 p-1.5 rounded-lg" style={{ backgroundColor: '#bbf7d0', color: '#14532d', borderColor: '#86efac' }}>
                     <FileText size={18} />
                   </span>
-                  <h1 className="text-2xl sm:text-3xl font-bold text-[#1B5E20]" style={{ color: '#1B5E20' }}>
+                  <h1 className="text-2xl sm:text-3xl font-bold text-[#15803d]" style={{ color: '#15803d' }}>
                     হিসাব খাতা রিপোর্ট (Hisab Statement)
                   </h1>
                 </div>
@@ -140,7 +165,7 @@ export const SingleGroupPdfPreviewModal: React.FC<SingleGroupPdfPreviewModalProp
                 </p>
               </div>
               <div className="text-right">
-                <span className="bg-[#1B5E20] text-white text-sm font-bold px-3.5 py-1.5 rounded-lg shadow-xs inline-block" style={{ backgroundColor: '#1B5E20', color: '#ffffff' }}>
+                <span className="bg-green-200 text-green-900 border border-green-300 text-sm font-bold px-3.5 py-1.5 rounded-lg shadow-xs inline-block" style={{ backgroundColor: '#bbf7d0', color: '#14532d', borderColor: '#86efac' }}>
                   হিসাব বিবরণী
                 </span>
               </div>
@@ -154,10 +179,10 @@ export const SingleGroupPdfPreviewModal: React.FC<SingleGroupPdfPreviewModalProp
                     <Calendar size={15} className="text-[#1B5E20]" />
                     <span>তারিখ: {group.date || 'নির্দিষ্ট নেই'}</span>
                   </div>
-                  {(group.hisabType || group.workDetails) && (
+                  {(group.hisabType || formattedGroupWorkDetails) && (
                     <div className="flex items-center space-x-2 text-slate-700 col-span-1 sm:col-span-2">
                       <Wrench size={15} className="text-emerald-700" />
-                      <span>কাজ / বিবরণ: {group.hisabType} {group.workDetails ? `(${group.workDetails})` : ''}</span>
+                      <span>কাজ / বিবরণ: {group.hisabType} {formattedGroupWorkDetails ? `(${formattedGroupWorkDetails})` : ''}</span>
                     </div>
                   )}
                 </>
@@ -183,7 +208,7 @@ export const SingleGroupPdfPreviewModal: React.FC<SingleGroupPdfPreviewModalProp
                   )}
                   {group.hisabType && (
                     <div className="col-span-1 sm:col-span-2 text-slate-600">
-                      <span className="font-semibold text-slate-700">ধরন / বিবরণ:</span> {group.hisabType} {group.workDetails ? `(${group.workDetails})` : ''}
+                      <span className="font-semibold text-slate-700">ধরন / বিবরণ:</span> {group.hisabType} {formattedGroupWorkDetails ? `(${formattedGroupWorkDetails})` : ''}
                     </div>
                   )}
                 </>
@@ -201,21 +226,25 @@ export const SingleGroupPdfPreviewModal: React.FC<SingleGroupPdfPreviewModalProp
                 <div className="text-xs sm:text-sm font-bold text-emerald-900" style={{ color: '#065f46' }}>কাজের পরিমাণ</div>
                 <div className="text-sm sm:text-lg font-extrabold text-amber-800 mt-0.5 break-words" style={{ color: '#92400e' }}>{workQtyText}</div>
               </div>
-              <div style={{ width: '1px', height: '36px', backgroundColor: '#a7f3d0', flexShrink: 0 }}></div>
-              <div style={{ flex: 1, textAlign: 'center', minWidth: 0, padding: '0 4px' }}>
-                <div className="text-xs sm:text-sm font-bold text-emerald-900" style={{ color: '#065f46' }}>মোট বিল</div>
-                <div className="text-sm sm:text-lg font-extrabold text-slate-900 mt-0.5 break-words" style={{ color: '#0f172a' }}>৳{Utils.toCleanString(group.totalBill)}</div>
-              </div>
-              <div style={{ width: '1px', height: '36px', backgroundColor: '#a7f3d0', flexShrink: 0 }}></div>
-              <div style={{ flex: 1, textAlign: 'center', minWidth: 0, padding: '0 4px' }}>
-                <div className="text-xs sm:text-sm font-bold text-emerald-900" style={{ color: '#065f46' }}>মোট পরিশোধিত</div>
-                <div className="text-sm sm:text-lg font-extrabold text-emerald-700 mt-0.5 break-words" style={{ color: '#047857' }}>৳{Utils.toCleanString(group.totalPaid)}</div>
-              </div>
-              <div style={{ width: '1px', height: '36px', backgroundColor: '#a7f3d0', flexShrink: 0 }}></div>
-              <div style={{ flex: 1, textAlign: 'center', minWidth: 0, padding: '0 4px' }}>
-                <div className="text-xs sm:text-sm font-bold text-emerald-900" style={{ color: '#065f46' }}>মোট বকেয়া</div>
-                <div className="text-sm sm:text-lg font-extrabold text-red-600 mt-0.5 break-words" style={{ color: '#dc2626' }}>৳{Utils.toCleanString(group.totalDue)}</div>
-              </div>
+              {withBill && (
+                <>
+                  <div style={{ width: '1px', height: '36px', backgroundColor: '#a7f3d0', flexShrink: 0 }}></div>
+                  <div style={{ flex: 1, textAlign: 'center', minWidth: 0, padding: '0 4px' }}>
+                    <div className="text-xs sm:text-sm font-bold text-emerald-900" style={{ color: '#065f46' }}>মোট বিল</div>
+                    <div className="text-sm sm:text-lg font-extrabold text-slate-900 mt-0.5 break-words" style={{ color: '#0f172a' }}>৳{Utils.toCleanString(group.totalBill)}</div>
+                  </div>
+                  <div style={{ width: '1px', height: '36px', backgroundColor: '#a7f3d0', flexShrink: 0 }}></div>
+                  <div style={{ flex: 1, textAlign: 'center', minWidth: 0, padding: '0 4px' }}>
+                    <div className="text-xs sm:text-sm font-bold text-emerald-900" style={{ color: '#065f46' }}>মোট পরিশোধিত</div>
+                    <div className="text-sm sm:text-lg font-extrabold text-emerald-700 mt-0.5 break-words" style={{ color: '#047857' }}>৳{Utils.toCleanString(group.totalPaid)}</div>
+                  </div>
+                  <div style={{ width: '1px', height: '36px', backgroundColor: '#a7f3d0', flexShrink: 0 }}></div>
+                  <div style={{ flex: 1, textAlign: 'center', minWidth: 0, padding: '0 4px' }}>
+                    <div className="text-xs sm:text-sm font-bold text-emerald-900" style={{ color: '#065f46' }}>মোট বকেয়া</div>
+                    <div className="text-sm sm:text-lg font-extrabold text-red-600 mt-0.5 break-words" style={{ color: '#dc2626' }}>৳{Utils.toCleanString(group.totalDue)}</div>
+                  </div>
+                </>
+              )}
             </div>
 
             {/* Items List: Both headers repeated cleanly above every row */}
@@ -247,22 +276,22 @@ export const SingleGroupPdfPreviewModal: React.FC<SingleGroupPdfPreviewModalProp
                         <col style={{ width: '32%' }} />
                       </colgroup>
                       <thead>
-                        <tr className="bg-[#1B5E20] text-white" style={{ backgroundColor: '#1B5E20', color: '#ffffff' }}>
+                        <tr className="bg-green-200 text-green-900 border-b border-green-300" style={{ backgroundColor: '#bbf7d0', color: '#14532d' }}>
                           <th
-                            className="px-3 py-2.5 font-bold text-white border-r border-white/25"
-                            style={{ backgroundColor: '#1B5E20', color: '#ffffff', borderRight: '1px solid rgba(255,255,255,0.25)' }}
+                            className="px-3 py-2.5 font-bold text-green-900 border-r border-green-300"
+                            style={{ backgroundColor: '#bbf7d0', color: '#14532d', borderRight: '1px solid #86efac', borderBottom: '1px solid #86efac' }}
                           >
                             কাজের বক্তব্য
                           </th>
                           <th
-                            className="px-3 py-2.5 font-bold text-white border-r border-white/25"
-                            style={{ backgroundColor: '#1B5E20', color: '#ffffff', borderRight: '1px solid rgba(255,255,255,0.25)' }}
+                            className="px-3 py-2.5 font-bold text-green-900 border-r border-green-300"
+                            style={{ backgroundColor: '#bbf7d0', color: '#14532d', borderRight: '1px solid #86efac', borderBottom: '1px solid #86efac' }}
                           >
                             অতিরিক্ত বিলের তথ্য
                           </th>
                           <th
-                            className="px-3 py-2.5 font-bold text-white"
-                            style={{ backgroundColor: '#1B5E20', color: '#ffffff' }}
+                            className="px-3 py-2.5 font-bold text-green-900"
+                            style={{ backgroundColor: '#bbf7d0', color: '#14532d', borderBottom: '1px solid #86efac' }}
                           >
                             টাকা পরিশোধের বিবরণ
                           </th>
@@ -301,26 +330,30 @@ export const SingleGroupPdfPreviewModal: React.FC<SingleGroupPdfPreviewModalProp
                                 <span className="text-slate-600 font-normal" style={{ color: '#475569' }}>পরিমাণ:</span>{' '}
                                 <span className="font-semibold text-slate-800" style={{ color: '#1e293b' }}>{item.unit || '-'}</span>
                               </span>
-                              <span className="text-slate-300 select-none" style={{ color: '#cbd5e1' }}>|</span>
-                              <span className="whitespace-nowrap font-medium text-slate-800" style={{ color: '#1e293b', whiteSpace: 'nowrap' }}>
-                                <span className="text-slate-600 font-normal" style={{ color: '#475569' }}>দর:</span>{' '}
-                                <span className="font-semibold text-slate-800" style={{ color: '#1e293b' }}>৳{Utils.toCleanString(item.rate || 0)}</span>
-                              </span>
-                              <span className="text-slate-300 select-none" style={{ color: '#cbd5e1' }}>|</span>
-                              <span className="whitespace-nowrap font-bold text-slate-900" style={{ color: '#0f172a', whiteSpace: 'nowrap' }}>
-                                <span className="text-slate-600 font-normal" style={{ color: '#475569' }}>বিল:</span>{' '}
-                                <span className="font-bold text-slate-900" style={{ color: '#0f172a' }}>৳{Utils.toCleanString(item.bill || 0)}</span>
-                              </span>
-                              <span className="text-slate-300 select-none" style={{ color: '#cbd5e1' }}>|</span>
-                              <span className="whitespace-nowrap font-bold text-emerald-700" style={{ color: '#047857', whiteSpace: 'nowrap' }}>
-                                <span className="font-semibold" style={{ color: '#047857' }}>পরিশোধিত:</span>{' '}
-                                <span className="font-bold" style={{ color: '#047857' }}>৳{Utils.toCleanString(item.paid || 0)}</span>
-                              </span>
-                              <span className="text-slate-300 select-none" style={{ color: '#cbd5e1' }}>|</span>
-                              <span className="whitespace-nowrap font-bold text-red-600" style={{ color: '#dc2626', whiteSpace: 'nowrap' }}>
-                                <span className="font-semibold" style={{ color: '#dc2626' }}>বকেয়া:</span>{' '}
-                                <span className="font-bold" style={{ color: '#dc2626' }}>৳{Utils.toCleanString(item.due || 0)}</span>
-                              </span>
+                              {withBill && (
+                                <>
+                                  <span className="text-slate-300 select-none" style={{ color: '#cbd5e1' }}>|</span>
+                                  <span className="whitespace-nowrap font-medium text-slate-800" style={{ color: '#1e293b', whiteSpace: 'nowrap' }}>
+                                    <span className="text-slate-600 font-normal" style={{ color: '#475569' }}>দর:</span>{' '}
+                                    <span className="font-semibold text-slate-800" style={{ color: '#1e293b' }}>৳{Utils.toCleanString(item.rate || 0)}</span>
+                                  </span>
+                                  <span className="text-slate-300 select-none" style={{ color: '#cbd5e1' }}>|</span>
+                                  <span className="whitespace-nowrap font-bold text-slate-900" style={{ color: '#0f172a', whiteSpace: 'nowrap' }}>
+                                    <span className="text-slate-600 font-normal" style={{ color: '#475569' }}>বিল:</span>{' '}
+                                    <span className="font-bold text-slate-900" style={{ color: '#0f172a' }}>৳{Utils.toCleanString(item.bill || 0)}</span>
+                                  </span>
+                                  <span className="text-slate-300 select-none" style={{ color: '#cbd5e1' }}>|</span>
+                                  <span className="whitespace-nowrap font-bold text-emerald-700" style={{ color: '#047857', whiteSpace: 'nowrap' }}>
+                                    <span className="font-semibold" style={{ color: '#047857' }}>পরিশোধিত:</span>{' '}
+                                    <span className="font-bold" style={{ color: '#047857' }}>৳{Utils.toCleanString(item.paid || 0)}</span>
+                                  </span>
+                                  <span className="text-slate-300 select-none" style={{ color: '#cbd5e1' }}>|</span>
+                                  <span className="whitespace-nowrap font-bold text-red-600" style={{ color: '#dc2626', whiteSpace: 'nowrap' }}>
+                                    <span className="font-semibold" style={{ color: '#dc2626' }}>বকেয়া:</span>{' '}
+                                    <span className="font-bold" style={{ color: '#dc2626' }}>৳{Utils.toCleanString(item.due || 0)}</span>
+                                  </span>
+                                </>
+                              )}
                             </div>
                           </td>
                         </tr>

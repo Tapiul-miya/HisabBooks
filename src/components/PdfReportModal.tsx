@@ -62,20 +62,20 @@ export const PdfReportModal: React.FC<PdfReportModalProps> = ({
             className="bg-[#ffffff] p-6 sm:p-8 rounded-2xl border-2 border-emerald-800/20 space-y-5 shadow-md w-full"
             style={{ backgroundColor: '#ffffff', color: '#1e293b' }}
           >
-            <div className="border-b-2 border-[#1B5E20]/50 pb-4 flex justify-between items-center" style={{ borderBottom: '2px solid rgba(27, 94, 32, 0.45)' }}>
+            <div className="border-b-2 border-green-600/35 pb-4 flex justify-between items-center" style={{ borderBottom: '2px solid rgba(22, 163, 74, 0.35)' }}>
               <div>
                 <div className="flex items-center space-x-2">
-                  <span className="bg-[#1B5E20] text-white p-1.5 rounded-lg" style={{ backgroundColor: '#1B5E20', color: '#ffffff' }}>
+                  <span className="bg-green-200 text-green-900 border border-green-300 p-1.5 rounded-lg" style={{ backgroundColor: '#bbf7d0', color: '#14532d', borderColor: '#86efac' }}>
                     <FileText size={18} />
                   </span>
-                  <h1 className="text-2xl sm:text-3xl font-bold text-[#1B5E20]" style={{ color: '#1B5E20' }}>
+                  <h1 className="text-2xl sm:text-3xl font-bold text-[#15803d]" style={{ color: '#15803d' }}>
                     হিসাব খাতা - সার্বিক হিসাব বিবরণী
                   </h1>
                 </div>
                 <p className="text-sm text-slate-500 mt-1">তারিখ: {new Date().toLocaleDateString('bn-BD')} | সময়: {new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</p>
               </div>
               <div className="text-right">
-                <div className="bg-[#1B5E20] text-white text-sm font-bold px-3.5 py-1.5 rounded-lg shadow-xs inline-block" style={{ backgroundColor: '#1B5E20', color: '#ffffff' }}>
+                <div className="bg-green-200 text-green-900 border border-green-300 text-sm font-bold px-3.5 py-1.5 rounded-lg shadow-xs inline-block" style={{ backgroundColor: '#bbf7d0', color: '#14532d', borderColor: '#86efac' }}>
                   সর্বমোট এন্ট্রি: {groupedList.flatMap(g => g.items).length} টি
                 </div>
               </div>
@@ -117,22 +117,22 @@ export const PdfReportModal: React.FC<PdfReportModalProps> = ({
                       <col style={{ width: '32%' }} />
                     </colgroup>
                     <thead>
-                      <tr className="bg-[#1B5E20] text-white" style={{ backgroundColor: '#1B5E20', color: '#ffffff' }}>
+                      <tr className="bg-green-200 text-green-900 border-b border-green-300" style={{ backgroundColor: '#bbf7d0', color: '#14532d' }}>
                         <th
-                          className="px-3 py-2.5 font-bold text-white border-r border-white/25"
-                          style={{ backgroundColor: '#1B5E20', color: '#ffffff', borderRight: '1px solid rgba(255,255,255,0.25)' }}
+                          className="px-3 py-2.5 font-bold text-green-900 border-r border-green-300"
+                          style={{ backgroundColor: '#bbf7d0', color: '#14532d', borderRight: '1px solid #86efac', borderBottom: '1px solid #86efac' }}
                         >
                           কাজের বক্তব্য
                         </th>
                         <th
-                          className="px-3 py-2.5 font-bold text-white border-r border-white/25"
-                          style={{ backgroundColor: '#1B5E20', color: '#ffffff', borderRight: '1px solid rgba(255,255,255,0.25)' }}
+                          className="px-3 py-2.5 font-bold text-green-900 border-r border-green-300"
+                          style={{ backgroundColor: '#bbf7d0', color: '#14532d', borderRight: '1px solid #86efac', borderBottom: '1px solid #86efac' }}
                         >
                           অতিরিক্ত বিলের তথ্য
                         </th>
                         <th
-                          className="px-3 py-2.5 font-bold text-white"
-                          style={{ backgroundColor: '#1B5E20', color: '#ffffff' }}
+                          className="px-3 py-2.5 font-bold text-green-900"
+                          style={{ backgroundColor: '#bbf7d0', color: '#14532d', borderBottom: '1px solid #86efac' }}
                         >
                           টাকা পরিশোধের বিবরণ
                         </th>

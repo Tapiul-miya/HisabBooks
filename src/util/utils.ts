@@ -905,5 +905,43 @@ export namespace Utils {
     }
     return parts.join(' | ');
   }
+
+  /**
+   * Merges multiple '###'-separated workDetails strings within a group into a single clean display string.
+   * Empty/missing segments become '-', and differing segments across entries are joined with '/'.
+   * Example: "Dhaan kata | 2026 | Hemti | Tapiul | Gm102###Dhaan kata | 2026 | Hemti | Tapiul | Gm102 | Kasim"
+   *       -> "Dhaan kata | 2026 | Hemti | Tapiul | Gm102 | -/Kasim"
+   */
+  export function formatGroupWorkDetails(raw: string): string {
+    if (!raw || !raw.trim()) return '';
+
+    const variants = Array.from(
+      new Set(
+        raw
+          .split('###')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      )
+    );
+
+    if (variants.length === 0) return '';
+
+    const splitVariants = variants.map((v) => v.split('|').map((p) => p.trim()));
+    const maxLen = Math.max(...splitVariants.map((parts) => parts.length));
+
+    const mergedParts: string[] = [];
+    for (let i = 0; i < maxLen; i++) {
+      const uniqueVals: string[] = [];
+      for (const parts of splitVariants) {
+        const val = parts[i] ? parts[i] : '-';
+        if (!uniqueVals.includes(val)) {
+          uniqueVals.push(val);
+        }
+      }
+      mergedParts.push(uniqueVals.join('/'));
+    }
+
+    return mergedParts.join(' | ');
+  }
 }
 

@@ -221,8 +221,9 @@ const copyComputedStyles = (source: HTMLElement, target: HTMLElement): void => {
       tgt.style.border = 'none';
       if (isInsideCardTable) {
         if (cs.borderRightWidth && cs.borderRightWidth !== '0px') {
-          tgt.style.borderRight = '1px solid rgba(255, 255, 255, 0.25)';
+          tgt.style.borderRight = `1px solid ${toStandardRgb(cs.borderRightColor, className)}`;
         }
+        tgt.style.borderBottom = '1px solid #86efac';
         if (!src.previousElementSibling) {
           tgt.style.borderTopLeftRadius = '11px';
         }
