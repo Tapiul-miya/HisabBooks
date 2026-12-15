@@ -195,7 +195,7 @@ export namespace Utils {
   }
 
   function getTimeRangeRegex(): RegExp {
-    return /([+-]?)\s*(?:([^()+\-\r\n]*?)\s*\(\s*(\d{1,2}:\d{2}\s*(?:am|pm)?)\s*(?::?\s*(?:to|till|until|stop|-)\s*:?)\s*(\d{1,2}:\d{2}\s*(?:am|pm)?)\s*\)|start\s*(\d{1,2}:\d{2}\s*(?:am|pm)?)\s*stop\s*(\d{1,2}:\d{2}\s*(?:am|pm)?))/gi;
+    return /([+-]?)\s*(?:([^()+\-\r\n]*?)\s*\(\s*(\d{1,2}:\d{2}\s*(?:am|pm)?)\s*(?::?\s*(?:to|till|until|stop|-)\s*:?)\s*(\d{1,2}:\d{2}\s*(?:am|pm)?)\s*\)|start\s*(\d{1,2}:\d{2}\s*(?:am|pm)?)\s*stop\s*(\d{1,2}:\d{2}\s*(?:am|pm)?)(?:\s*[—–]\s*((?:(?![+\r\n`\uE000\uE001]|\s-\s*\d).)+))?|(\d{1,2}:\d{2}\s*(?:am|pm)?)\s*(?::?\s*(?:to|till|until|stop|-)\s*:?)\s*(\d{1,2}:\d{2}\s*(?:am|pm)?)(?:\s*[—–]\s*((?:(?![+\r\n`\uE000\uE001]|\s-\s*\d).)+))?)/gi;
   }
 
   function extractExtraMinutes(cleanInput: string, regex: RegExp): { op: string; val: number }[] {
@@ -299,7 +299,7 @@ export namespace Utils {
       const parsedMatches: ParsedMatch[] = matches.map((match, idx) => {
         const operator = match[1].trim();
         const op: '+' | '-' = operator === '-' ? '-' : '+';
-        let rawPrefix = match[2] || '';
+        let rawPrefix = match[2] || match[7] || match[10] || '';
 
         const matchStart = match.index ?? 0;
         const matchEnd = matchStart + match[0].length;
@@ -318,8 +318,8 @@ export namespace Utils {
         }
 
         const prefix = restoreTokens(rawPrefix).trim();
-        const startRaw = match[3] || match[5] || '';
-        const stopRaw = match[4] || match[6] || '';
+        const startRaw = match[3] || match[5] || match[8] || '';
+        const stopRaw = match[4] || match[6] || match[9] || '';
         const mins = Math.round((calculateSingleIntervalMinutes(startRaw, stopRaw) + Number.EPSILON) * 100) / 100;
 
         const nextStart = idx + 1 < matches.length ? (matches[idx + 1].index ?? maskedInput.length) : maskedInput.length;
@@ -455,8 +455,8 @@ export namespace Utils {
       let totalMinutes = 0;
       for (const match of matches) {
         const operator = match[1].trim();
-        const startRaw = match[3] || match[5] || '';
-        const stopRaw = match[4] || match[6] || '';
+        const startRaw = match[3] || match[5] || match[8] || '';
+        const stopRaw = match[4] || match[6] || match[9] || '';
 
         const mins = calculateSingleIntervalMinutes(startRaw, stopRaw);
 
@@ -995,6 +995,294 @@ export namespace Utils {
     }
 
     return mergedParts.join(' | ');
+  }
+
+  function parseShiftTimeKey(timeStr: string): number {
+    if (!timeStr) return Number.POSITIVE_INFINITY;
+    const banglaDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+    let clean = timeStr.trim().toLowerCase();
+    for (let i = 0; i < 10; i++) {
+      clean = clean.split(banglaDigits[i]).join(String(i));
+    }
+
+    const match = clean.match(/^(\d{1,2}):(\d{2})\s*(am|pm)?$/);
+    if (!match) return Number.POSITIVE_INFINITY;
+
+    let hours = parseInt(match[1], 10);
+    const minutes = parseInt(match[2], 10);
+    const ampm = match[3];
+
+    if (isNaN(hours) || isNaN(minutes) || hours > 24 || minutes > 59) {
+      return Number.POSITIVE_INFINITY;
+    }
+
+    if (ampm) {
+      if (ampm === 'pm' && hours < 12) hours += 12;
+      if (ampm === 'am' && hours === 12) hours = 0;
+    } else {
+      // Shift 06:00 AM to 11:59 PM when AM/PM is omitted:
+      // 6..11 -> morning (06:00..11:59)
+      // 12    -> noon (12:00..12:59)
+      // 1..5  -> afternoon/evening (13:00..17:59)
+      // 13..23 / 0 -> 24-hour clock directly
+      if (hours >= 1 && hours <= 5) {
+        hours += 12;
+      }
+    }
+
+    const mins24 = (hours * 60 + minutes) % 1440;
+    // Shift starts at 6:00 AM (360 minutes from midnight)
+    return (mins24 - 360 + 1440) % 1440;
+  }
+
+  function extractLineTimeKeys(line: string): { startKey: number; endKey: number } {
+    const withoutBackticks = line.replace(/`[^`]*(`|$)/g, ' ');
+    const banglaDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+    let normalized = withoutBackticks;
+    for (let i = 0; i < 10; i++) {
+      normalized = normalized.split(banglaDigits[i]).join(String(i));
+    }
+
+    const regex = getTimeRangeRegex();
+    const rangeMatch = regex.exec(normalized);
+    if (rangeMatch) {
+      const startRaw = rangeMatch[3] || rangeMatch[5] || rangeMatch[8] || '';
+      const stopRaw = rangeMatch[4] || rangeMatch[6] || rangeMatch[9] || '';
+      const startKey = parseShiftTimeKey(startRaw);
+      let endKey = parseShiftTimeKey(stopRaw);
+      if (Number.isFinite(startKey) && Number.isFinite(endKey) && endKey < startKey) {
+        endKey += 1440;
+      }
+      return { startKey, endKey };
+    }
+
+    const fallbackMatch = normalized.match(/\b(\d{1,2}:\d{2}\s*(?:am|pm)?)/i);
+    if (fallbackMatch) {
+      const startKey = parseShiftTimeKey(fallbackMatch[1]);
+      return { startKey, endKey: startKey };
+    }
+
+    return { startKey: Number.POSITIVE_INFINITY, endKey: Number.POSITIVE_INFINITY };
+  }
+
+  /**
+   * Splits every time slot onto its own line formatted as "HH:MM to HH:MM — Name"
+   * (inheriting the preceding name for consecutive nameless slots), and sorts all slots
+   * chronologically within a 06:00 AM – 11:59 PM shift.
+   */
+  export function sortScheduleLinesByTime(input: string): string {
+    if (!input || !input.trim()) return input;
+
+    const eol = input.includes('\r\n') ? '\r\n' : '\n';
+    const rawLines = input.split(/\r?\n/);
+
+    let trailingBlankCount = 0;
+    for (let i = rawLines.length - 1; i >= 0; i--) {
+      if (rawLines[i].trim() === '') trailingBlankCount++;
+      else break;
+    }
+
+    const backticks: string[] = [];
+    const maskBackticks = (s: string) =>
+      s.replace(/`[^`]*(`|$)/g, (m) => {
+        const idx = backticks.length;
+        backticks.push(m);
+        return `\uE000${idx}\uE001`;
+      });
+    const restoreBackticks = (s: string) =>
+      s.replace(/\uE000(\d+)\uE001/g, (_m, i) => backticks[Number(i)] || '');
+
+    const extractBacktickTags = (s: string) => {
+      const found: string[] = [];
+      for (const m of s.matchAll(/\uE000(\d+)\uE001/g)) {
+        const val = backticks[Number(m[1])];
+        if (val) found.push(val);
+      }
+      return found.join(' ');
+    };
+
+    const slotRegex =
+      /(\(\s*([0-9০-৯]{1,2}:[0-9০-৯]{2}(?:\s*(?:am|pm))?\s*(?::?\s*(?:to|till|until|stop|-)\s*:?)\s*[0-9০-৯]{1,2}:[0-9০-৯]{2}(?:\s*(?:am|pm))?)\s*\)|start\s*([0-9০-৯]{1,2}:[0-9০-৯]{2}(?:\s*(?:am|pm))?)\s*stop\s*([0-9০-৯]{1,2}:[0-9০-৯]{2}(?:\s*(?:am|pm))?)|([0-9০-৯]{1,2}:[0-9০-৯]{2}(?:\s*(?:am|pm))?\s*(?::?\s*(?:to|till|until|stop|-)\s*:?)\s*[0-9০-৯]{1,2}:[0-9০-৯]{2}(?:\s*(?:am|pm))?))/gi;
+
+    interface SortEntry {
+      operator: '' | '-';
+      name: string;
+      timeDisplay: string;
+      trailingTag: string;
+      rawExtraLine?: string;
+      startKey: number;
+      endKey: number;
+      index: number;
+    }
+
+    const entries: SortEntry[] = [];
+    let lastActiveName = '';
+
+    for (const rawLine of rawLines) {
+      if (!rawLine.trim()) continue;
+
+      const maskedLine = maskBackticks(rawLine);
+      const matches = Array.from(maskedLine.matchAll(slotRegex));
+
+      if (matches.length === 0) {
+        const cleanedLine = restoreBackticks(maskedLine).trim();
+        if (cleanedLine && cleanedLine !== '+' && cleanedLine !== ',') {
+          const { startKey, endKey } = extractLineTimeKeys(rawLine);
+          entries.push({
+            operator: '',
+            name: '',
+            timeDisplay: '',
+            trailingTag: '',
+            rawExtraLine: rawLine,
+            startKey,
+            endKey,
+            index: entries.length,
+          });
+        }
+        continue;
+      }
+
+      const lineStartIdx = entries.length;
+      let consumedUntil = 0;
+
+      for (let mIdx = 0; mIdx < matches.length; mIdx++) {
+        const m = matches[mIdx];
+        const mStart = m.index ?? 0;
+        const mEnd = mStart + m[0].length;
+        const gap = maskedLine.slice(consumedUntil, mStart);
+
+        let prefixPart = gap;
+
+        if (mIdx > 0) {
+          const sepMatch = gap.match(/[+\-,;]/);
+          if (sepMatch && sepMatch.index !== undefined) {
+            const beforeSep = gap.slice(0, sepMatch.index);
+            const tagForPrev = extractBacktickTags(beforeSep);
+            if (tagForPrev) {
+              const prevEntry = entries[entries.length - 1];
+              prevEntry.trailingTag = prevEntry.trailingTag
+                ? `${prevEntry.trailingTag} ${tagForPrev}`
+                : tagForPrev;
+            }
+            prefixPart = gap.slice(sepMatch.index);
+          } else {
+            const leadingTags = gap.match(/^(\s*(?:\uE000\d+\uE001\s*)+)/);
+            if (leadingTags) {
+              const tagForPrev = extractBacktickTags(leadingTags[1]);
+              if (tagForPrev) {
+                const prevEntry = entries[entries.length - 1];
+                prevEntry.trailingTag = prevEntry.trailingTag
+                  ? `${prevEntry.trailingTag} ${tagForPrev}`
+                  : tagForPrev;
+              }
+              prefixPart = gap.slice(leadingTags[1].length);
+            }
+          }
+        }
+
+        const leadingOpMatch = prefixPart.match(/^\s*([+\-,;])\s*/);
+        let operator: '' | '-' = '';
+        let nameRaw = prefixPart;
+        if (leadingOpMatch) {
+          operator = leadingOpMatch[1] === '-' ? '-' : '';
+          nameRaw = prefixPart.slice(leadingOpMatch[0].length);
+        }
+
+        let nameFromPrefix = restoreBackticks(nameRaw).trim();
+
+        // Also check for " — Name" immediately following this time slot (before next slot or +/-/backtick)
+        const nextBoundary =
+          mIdx + 1 < matches.length ? (matches[mIdx + 1].index ?? maskedLine.length) : maskedLine.length;
+        const afterSlotSlice = maskedLine.slice(mEnd, nextBoundary);
+        let nameFromSuffix = '';
+        consumedUntil = mEnd;
+
+        const dashNameMatch = afterSlotSlice.match(
+          /^\s*[—–]\s*((?:(?![+,\uE000\uE001]|\s-\s*\d).)+)/
+        );
+        if (dashNameMatch && !nameFromPrefix) {
+          nameFromSuffix = restoreBackticks(dashNameMatch[1]).trim();
+          consumedUntil = mEnd + dashNameMatch[0].length;
+        }
+
+        let effectiveName = nameFromPrefix || nameFromSuffix;
+        if (effectiveName) {
+          lastActiveName = effectiveName;
+        } else if (operator !== '-' && lastActiveName) {
+          effectiveName = lastActiveName;
+        }
+
+        // Format clean time range without outer parentheses (and normalize "start X stop Y" -> "X to Y")
+        const timeDisplay = m[2]
+          ? m[2].trim()
+          : m[3] && m[4]
+          ? `${m[3].trim()} to ${m[4].trim()}`
+          : (m[5] || m[0]).trim();
+
+        const { startKey, endKey } = extractLineTimeKeys(m[0]);
+
+        entries.push({
+          operator,
+          name: effectiveName,
+          timeDisplay,
+          trailingTag: '',
+          startKey,
+          endKey,
+          index: entries.length,
+        });
+      }
+
+      // Handle trailing content after the last slot (and any dash-name suffix) on this line
+      const afterLast = maskedLine.slice(consumedUntil);
+      if (afterLast.trim()) {
+        const leadingTags = afterLast.match(/^(\s*(?:\uE000\d+\uE001\s*)+)/);
+        let remainder = afterLast;
+        if (leadingTags && entries.length > lineStartIdx) {
+          const tagForLast = extractBacktickTags(leadingTags[1]);
+          if (tagForLast) {
+            const lastEntry = entries[entries.length - 1];
+            lastEntry.trailingTag = lastEntry.trailingTag
+              ? `${lastEntry.trailingTag} ${tagForLast}`
+              : tagForLast;
+          }
+          remainder = afterLast.slice(leadingTags[1].length);
+        }
+
+        const cleanRemainder = restoreBackticks(remainder).trim();
+        if (cleanRemainder && cleanRemainder !== '+' && cleanRemainder !== ',') {
+          entries.push({
+            operator: '',
+            name: '',
+            timeDisplay: '',
+            trailingTag: '',
+            rawExtraLine: cleanRemainder,
+            startKey: Number.POSITIVE_INFINITY,
+            endKey: Number.POSITIVE_INFINITY,
+            index: entries.length,
+          });
+        }
+      }
+    }
+
+    if (entries.length === 0) return input;
+
+    entries.sort((a, b) => {
+      if (a.startKey !== b.startKey) return a.startKey - b.startKey;
+      if (a.endKey !== b.endKey) return a.endKey - b.endKey;
+      return a.index - b.index;
+    });
+
+    const formattedLines = entries.map((entry) => {
+      if (entry.rawExtraLine !== undefined) {
+        return entry.rawExtraLine;
+      }
+      const tagSuffix = entry.trailingTag ? ` ${entry.trailingTag}` : '';
+      const nameSuffix = entry.name ? ` — ${entry.name}` : '';
+      return `${entry.operator}${entry.timeDisplay}${nameSuffix}${tagSuffix}`;
+    });
+
+    const trailingBlanks = trailingBlankCount > 0 ? eol.repeat(trailingBlankCount) : '';
+    return formattedLines.join(eol) + trailingBlanks;
   }
 }
 

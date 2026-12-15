@@ -23,13 +23,18 @@ import {
   ChevronLeft,
   ChevronRight,
   SlidersHorizontal,
-  Languages,
+  ArrowUpDown,
+  WifiOff,
+  Globe,
   Loader2
 } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { VehicleHisab, HisabTypeOption, GroupByMode } from '../types';
 import { Utils } from '../util/utils';
-import { convertScheduleTextAndroidHybrid } from '../util/transliterate';
+import {
+  convertScheduleTextOnlineOnly,
+  convertScheduleTextOffline,
+} from '../util/transliterate';
 import { HisabStorage } from '../data/storage';
 
 interface AddHisabScreenProps {
@@ -399,6 +404,8 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
     setHasNavigatedItem(true);
     setSubmitError(null);
     stmLangPairRef.current = { enText: null, bnText: null };
+    stmSortRestoreRef.current = null;
+    setIsStmSorted(false);
     setBanglaConvertError(null);
   };
 
@@ -477,6 +484,8 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
     setCashoutStm(snap.cashoutStm);
     setSubmitError(null);
     stmLangPairRef.current = { enText: null, bnText: null };
+    stmSortRestoreRef.current = null;
+    setIsStmSorted(false);
     setBanglaConvertError(null);
   };
 
@@ -778,17 +787,26 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
   const stmGutterRef = useRef<HTMLDivElement>(null);
   const stmLineCount = useMemo(() => Math.max(1, stm.split('\n').length), [stm]);
 
-  const [isConvertingBangla, setIsConvertingBangla] = useState(false);
+  const [convertingLangMode, setConvertingLangMode] = useState<'offline' | 'online' | null>(null);
   const stmLangPairRef = useRef<{ enText: string | null; bnText: string | null }>({
     enText: null,
     bnText: null,
   });
+  const stmSortRestoreRef = useRef<{
+    text: string;
+    pair: { enText: string | null; bnText: string | null };
+  } | null>(null);
+  const [isStmSorted, setIsStmSorted] = useState(false);
   const [banglaConvertError, setBanglaConvertError] = useState<string | null>(null);
 
   const stripTimeSyntaxForLangDetect = (text: string) =>
     text
       .replace(
         /\(\s*\d{1,2}:\d{2}\s*(?:am|pm)?\s*(?::?\s*(?:to|till|until|stop|-)\s*:?)\s*\d{1,2}:\d{2}\s*(?:am|pm)?\s*\)/gi,
+        ' '
+      )
+      .replace(
+        /\b\d{1,2}:\d{2}(?:\s*(?:am|pm))?\s*(?::?\s*(?:to|till|until|stop|-)\s*:?)\s*\d{1,2}:\d{2}(?:\s*(?:am|pm))?\b/gi,
         ' '
       )
       .replace(
@@ -811,8 +829,38 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
     return bnCount > 0 ? 'bn' : 'en';
   }, [stm]);
 
-  const handleToggleStmLanguage = async () => {
-    if (isConvertingBangla || !stm.trim()) return;
+  const handleSortStmByTime = () => {
+    if (convertingLangMode !== null || !stm.trim()) return;
+
+    if (isStmSorted && stmSortRestoreRef.current) {
+      setStm(stmSortRestoreRef.current.text);
+      stmLangPairRef.current = { ...stmSortRestoreRef.current.pair };
+      stmSortRestoreRef.current = null;
+      setIsStmSorted(false);
+      setBanglaConvertError(null);
+      return;
+    }
+
+    const sorted = Utils.sortScheduleLinesByTime(stm);
+    stmSortRestoreRef.current = {
+      text: stm,
+      pair: { ...stmLangPairRef.current },
+    };
+    if (sorted !== stm) {
+      if (stmLangPairRef.current.enText) {
+        stmLangPairRef.current.enText = Utils.sortScheduleLinesByTime(stmLangPairRef.current.enText);
+      }
+      if (stmLangPairRef.current.bnText) {
+        stmLangPairRef.current.bnText = Utils.sortScheduleLinesByTime(stmLangPairRef.current.bnText);
+      }
+      setStm(sorted);
+    }
+    setIsStmSorted(true);
+    setBanglaConvertError(null);
+  };
+
+  const handleToggleStmLanguage = async (mode: 'offline' | 'online') => {
+    if (convertingLangMode !== null || isStmSorted || !stm.trim()) return;
     const targetLang: 'bn' | 'en' = currentStmLang === 'bn' ? 'en' : 'bn';
     const currentText = stm;
     setBanglaConvertError(null);
@@ -828,43 +876,45 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
     if (
       targetLang === 'bn' &&
       stmLangPairRef.current.bnText &&
-      currentText === stmLangPairRef.current.enText
+      currentText === stmLangPairRef.current.enText &&
+      mode === 'offline'
     ) {
       setStm(stmLangPairRef.current.bnText);
       return;
     }
 
-    setIsConvertingBangla(true);
+    setConvertingLangMode(mode);
 
     try {
       let converted: string;
-      const isNativeAndroid = Capacitor.isNativePlatform();
-      const configuredApiBase = (
-        (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_API_BASE_URL || ''
-      )
-        .trim()
-        .replace(/\/+$/, '');
 
-      if (isNativeAndroid) {
-        converted = await convertScheduleTextAndroidHybrid(
-          currentText,
-          targetLang,
-          configuredApiBase
-        );
+      if (mode === 'offline') {
+        converted = convertScheduleTextOffline(currentText, targetLang);
       } else {
-        const response = await fetch('/api/convert-bengali', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: currentText, targetLang }),
-        });
-
-        const data = await response.json().catch(() => null);
-        if (!response.ok || typeof data?.convertedText !== 'string') {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
           throw new Error(
-            data?.error || 'ভাষা রূপান্তর করা যায়নি। আবার চেষ্টা করুন।'
+            'ইন্টারনেট সংযোগ নেই। অনলাইন রূপান্তরের জন্য ইন্টারনেট চালু করুন অথবা অফলাইন বাটন ব্যবহার করুন।'
           );
         }
-        converted = data.convertedText;
+
+        if (Capacitor.isNativePlatform()) {
+          converted = await convertScheduleTextOnlineOnly(currentText, targetLang);
+        } else {
+          const response = await fetch('/api/convert-bengali', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: currentText, targetLang, strictOnline: true }),
+          });
+
+          const data = await response.json().catch(() => null);
+          if (!response.ok || typeof data?.convertedText !== 'string') {
+            throw new Error(
+              data?.error ||
+                'অনলাইন সার্ভারে সংযোগ করা যায়নি। আবার চেষ্টা করুন অথবা অফলাইন বাটন ব্যবহার করুন।'
+            );
+          }
+          converted = data.convertedText;
+        }
       }
 
       const isPureEn = (t: string) =>
@@ -892,7 +942,7 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
           : 'ভাষা রূপান্তর করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।'
       );
     } finally {
-      setIsConvertingBangla(false);
+      setConvertingLangMode(null);
     }
   };
 
@@ -1023,7 +1073,7 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
   const handleSaveSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (isViewingNonCurrentData) {
+    if (isViewingNonCurrentData || isStmSorted) {
       return;
     }
 
@@ -1130,6 +1180,10 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
                   if (opt) {
                     setSelectedOption(opt);
                     setTypeFilterKey(opt.key);
+                    if (opt.key !== 'hour' && stmSortRestoreRef.current) {
+                      stmSortRestoreRef.current = null;
+                      setIsStmSorted(false);
+                    }
                   }
                 }}
                 className={`w-full bg-[#F8FAFC] border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-800 focus:outline-none focus:border-[#1565C0] focus:ring-1 focus:ring-[#1565C0] appearance-none ${
@@ -1732,30 +1786,71 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
             <div className="flex items-center justify-between gap-2">
               <label className="text-xs font-medium text-slate-600">{stmLabel}</label>
               {currentTypeKey === 'hour' && (
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={currentStmLang === 'bn'}
-                  onClick={handleToggleStmLanguage}
-                  disabled={isConvertingBangla || !stm.trim()}
-                  className={`inline-flex items-center justify-center w-7 h-7 rounded-lg border transition-colors disabled:opacity-45 disabled:cursor-not-allowed shrink-0 ${
-                    currentStmLang === 'bn'
-                      ? 'bg-[#00796B] text-white border-[#00796B] hover:bg-[#00695C]'
-                      : 'bg-teal-50 text-[#00796B] border-teal-200 hover:bg-teal-100 active:bg-teal-200'
-                  }`}
-                  title={
-                    currentStmLang === 'bn'
-                      ? 'সংখ্যা বাদে টেক্সট ইংরেজিতে পরিবর্তন করুন'
-                      : 'সংখ্যা বাদে টেক্সট বাংলায় পরিবর্তন করুন'
-                  }
-                  aria-label="বাংলা ও ইংরেজি ভাষা পরিবর্তন করুন"
-                >
-                  {isConvertingBangla ? (
-                    <Loader2 size={14} className="animate-spin" />
-                  ) : (
-                    <Languages size={14} />
-                  )}
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleSortStmByTime}
+                    disabled={convertingLangMode !== null || !stm.trim()}
+                    aria-pressed={isStmSorted}
+                    className={`inline-flex items-center justify-center w-7 h-7 rounded-lg border transition-colors disabled:opacity-45 disabled:cursor-not-allowed shrink-0 ${
+                      isStmSorted
+                        ? 'bg-sky-600 text-white border-sky-600 hover:bg-sky-700'
+                        : 'bg-sky-50 text-sky-700 border-sky-200 hover:bg-sky-100 active:bg-sky-200'
+                    }`}
+                    title={
+                      isStmSorted
+                        ? 'আগের অবস্থায় ফিরিয়ে আনুন'
+                        : 'Sort by Time (সকাল ৬টা – রাত ১১:৫৯)'
+                    }
+                    aria-label="Sort by Time"
+                  >
+                    <ArrowUpDown size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleStmLanguage('offline')}
+                    disabled={convertingLangMode !== null || isStmSorted || !stm.trim()}
+                    className={`inline-flex items-center justify-center w-7 h-7 rounded-lg border transition-colors disabled:opacity-45 disabled:cursor-not-allowed shrink-0 ${
+                      currentStmLang === 'bn'
+                        ? 'bg-slate-700 text-white border-slate-700 hover:bg-slate-800'
+                        : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200 active:bg-slate-300'
+                    }`}
+                    title={
+                      currentStmLang === 'bn'
+                        ? 'অফলাইন: ইংরেজিতে পরিবর্তন করুন'
+                        : 'অফলাইন: ইন্টারনেট ছাড়াই বাংলায় পরিবর্তন করুন'
+                    }
+                    aria-label="অফলাইন ভাষা পরিবর্তন করুন"
+                  >
+                    {convertingLangMode === 'offline' ? (
+                      <Loader2 size={13} className="animate-spin" />
+                    ) : (
+                      <WifiOff size={13} />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleStmLanguage('online')}
+                    disabled={convertingLangMode !== null || isStmSorted || !stm.trim()}
+                    className={`inline-flex items-center justify-center w-7 h-7 rounded-lg border transition-colors disabled:opacity-45 disabled:cursor-not-allowed shrink-0 ${
+                      currentStmLang === 'bn'
+                        ? 'bg-[#00796B] text-white border-[#00796B] hover:bg-[#00695C]'
+                        : 'bg-teal-50 text-[#00796B] border-teal-200 hover:bg-teal-100 active:bg-teal-200'
+                    }`}
+                    title={
+                      currentStmLang === 'bn'
+                        ? 'অনলাইন: ইংরেজিতে পরিবর্তন করুন'
+                        : 'অনলাইন: নিখুঁতভাবে বাংলায় পরিবর্তন করুন'
+                    }
+                    aria-label="অনলাইন নির্ভুল ভাষা পরিবর্তন করুন"
+                  >
+                    {convertingLangMode === 'online' ? (
+                      <Loader2 size={13} className="animate-spin" />
+                    ) : (
+                      <Globe size={13} />
+                    )}
+                  </button>
+                </div>
               )}
             </div>
 
@@ -1766,12 +1861,21 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
               </div>
             )}
 
+            {currentTypeKey === 'hour' && isStmSorted && (
+              <div className="bg-sky-50 border border-sky-200 rounded-xl px-3 py-1.5 text-[11px] text-sky-800 font-medium flex items-center space-x-1.5">
+                <Lock size={12} className="text-sky-600 shrink-0" />
+                <span>সাজানো অবস্থায় এডিট বা সেভ করা যাবে না — আবার Sort বাটনে ক্লিক করে আগের অবস্থায় ফিরুন।</span>
+              </div>
+            )}
+
             {currentTypeKey === 'hour' ? (
               <div
-                className={`w-full flex items-stretch bg-[#F8FAFC] border rounded-xl overflow-hidden transition-colors ${
-                  calculation.errorMessage
-                    ? 'border-red-400 focus-within:border-red-500 bg-red-50/40'
-                    : 'border-slate-300 focus-within:border-[#00796B]'
+                className={`w-full flex items-stretch border rounded-xl overflow-hidden transition-colors ${
+                  isStmSorted
+                    ? 'bg-slate-100/80 border-sky-300'
+                    : calculation.errorMessage
+                    ? 'bg-red-50/40 border-red-400 focus-within:border-red-500'
+                    : 'bg-[#F8FAFC] border-slate-300 focus-within:border-[#00796B]'
                 }`}
               >
                 <div
@@ -1792,9 +1896,15 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
                   id="input-main-stm"
                   rows={Math.min(8, Math.max(3, stmLineCount))}
                   wrap="off"
+                  readOnly={isStmSorted}
                   value={stm}
                   onChange={(e) => {
+                    if (isStmSorted) return;
                     setStm(e.target.value);
+                    if (stmSortRestoreRef.current) {
+                      stmSortRestoreRef.current = null;
+                      setIsStmSorted(false);
+                    }
                     if (banglaConvertError) setBanglaConvertError(null);
                   }}
                   onScroll={(e) => {
@@ -1812,7 +1922,11 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
                     paddingBottom: '10px'
                   }}
                   className={`flex-1 min-w-0 bg-transparent border-0 pl-2.5 pr-3 focus:outline-none resize-y min-h-[72px] whitespace-pre overflow-auto ${
-                    calculation.errorMessage ? 'text-red-900' : 'text-slate-800'
+                    isStmSorted
+                      ? 'text-slate-600 cursor-not-allowed'
+                      : calculation.errorMessage
+                      ? 'text-red-900'
+                      : 'text-slate-800'
                   }`}
                 />
               </div>
@@ -2108,9 +2222,9 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
         {/* Submit Button */}
         <button
           type="submit"
-          disabled={isViewingNonCurrentData}
+          disabled={isViewingNonCurrentData || isStmSorted}
           className={`w-full font-bold py-3.5 px-4 rounded-xl shadow-lg transition-all flex items-center justify-center space-x-2 text-base ${
-            isViewingNonCurrentData
+            isViewingNonCurrentData || isStmSorted
               ? 'bg-slate-300 text-slate-500 cursor-not-allowed shadow-none'
               : 'bg-[#0D47A1] hover:bg-blue-900 text-white active:scale-98'
           }`}

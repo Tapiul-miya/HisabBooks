@@ -1,7 +1,7 @@
-// Hybrid Online + Offline Bengali <-> English transliteration utility for Android / Capacitor APK
+// Hybrid Online + Offline Bengali <-> English transliteration utility for Web, Server & Android APK
 // Preserves all numbers (0-9), time syntax (am, pm, to, till, until, start, stop),
 // unit suffixes (M, H), backticks, math operators, parentheses, and exact newlines.
-import { CapacitorHttp } from '@capacitor/core';
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
 
 const EN_TO_BN_DICT: Record<string, string> = {
   // Common schedule & vehicle words
@@ -949,10 +949,14 @@ function maskScheduleSyntax(rawText: string) {
     return `\uE010${idx}\uE011`;
   };
 
-  // Protect time ranges inside parentheses, start..stop ranges, and numeric unit suffixes like 120M / 2H
+  // Protect time ranges (both parenthesized and bare), start..stop ranges, and numeric unit suffixes like 120M / 2H
   const masked = rawText
     .replace(
       /\(\s*\d{1,2}:\d{2}\s*(?:am|pm)?\s*(?::?\s*(?:to|till|until|stop|-)\s*:?)\s*\d{1,2}:\d{2}\s*(?:am|pm)?\s*\)/gi,
+      protect
+    )
+    .replace(
+      /\b\d{1,2}:\d{2}(?:\s*(?:am|pm))?\s*(?::?\s*(?:to|till|until|stop|-)\s*:?)\s*\d{1,2}:\d{2}(?:\s*(?:am|pm))?\b/gi,
       protect
     )
     .replace(
@@ -996,34 +1000,40 @@ const EN_BN_CACHE_KEY = 'hisab_translit_en_bn_cache_v1';
 const BN_EN_CACHE_KEY = 'hisab_translit_bn_en_cache_v1';
 const MAX_LEARNED_ENTRIES = 500;
 
+const memoryEnBnCache: Record<string, string> = {};
+const memoryBnEnCache: Record<string, string> = {};
+
 function readLearnedCache(key: string): Record<string, string> {
+  const mem = key === EN_BN_CACHE_KEY ? memoryEnBnCache : memoryBnEnCache;
   try {
-    if (typeof localStorage === 'undefined') return {};
+    if (typeof localStorage === 'undefined') return { ...mem };
     const raw = localStorage.getItem(key);
-    if (!raw) return {};
+    if (!raw) return { ...mem };
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {};
+    return parsed && typeof parsed === 'object'
+      ? { ...(parsed as Record<string, string>), ...mem }
+      : { ...mem };
   } catch {
-    return {};
+    return { ...mem };
   }
 }
 
 function saveLearnedPairs(pairs: Array<{ en: string; bn: string }>) {
-  if (!pairs.length || typeof localStorage === 'undefined') return;
+  if (!pairs.length) return;
+  for (const { en, bn } of pairs) {
+    const cleanEn = en.trim();
+    const cleanBn = bn.trim();
+    if (!cleanEn || !cleanBn) continue;
+    memoryEnBnCache[cleanEn.toLowerCase()] = cleanBn;
+    if (!BN_TO_EN_DICT[cleanBn]) {
+      memoryBnEnCache[cleanBn] = cleanEn.charAt(0).toUpperCase() + cleanEn.slice(1);
+    }
+  }
+
+  if (typeof localStorage === 'undefined') return;
   try {
     const enBn = readLearnedCache(EN_BN_CACHE_KEY);
     const bnEn = readLearnedCache(BN_EN_CACHE_KEY);
-
-    for (const { en, bn } of pairs) {
-      const cleanEn = en.trim();
-      const cleanBn = bn.trim();
-      if (!cleanEn || !cleanBn) continue;
-      enBn[cleanEn.toLowerCase()] = cleanBn;
-      if (!BN_TO_EN_DICT[cleanBn]) {
-        const formattedEn = cleanEn.charAt(0).toUpperCase() + cleanEn.slice(1);
-        bnEn[cleanBn] = formattedEn;
-      }
-    }
 
     const trimObject = (obj: Record<string, string>) => {
       const keys = Object.keys(obj);
@@ -1042,17 +1052,41 @@ function saveLearnedPairs(pairs: Array<{ en: string; bn: string }>) {
   }
 }
 
-async function fetchOnlineBengaliWords(words: string[]): Promise<Map<string, string>> {
+async function fetchOnlineBengaliWords(
+  words: string[],
+  throwOnFailure = false
+): Promise<Map<string, string>> {
   const resultMap = new Map<string, string>();
   if (!words.length) return resultMap;
 
+  const isNative = typeof window !== 'undefined' && Capacitor.isNativePlatform();
   const chunkSize = 20;
+
   for (let start = 0; start < words.length; start += chunkSize) {
     const batch = words.slice(start, start + chunkSize);
     try {
-      const res = await CapacitorHttp.get({
-        url: 'https://inputtools.google.com/request',
-        params: {
+      let status = 0;
+      let payload: unknown = null;
+
+      if (isNative) {
+        const res = await CapacitorHttp.get({
+          url: 'https://inputtools.google.com/request',
+          params: {
+            text: batch.join(', '),
+            itc: 'bn-t-i0-und',
+            num: '1',
+            cp: '0',
+            cs: '1',
+            ie: 'utf-8',
+            oe: 'utf-8',
+          },
+          connectTimeout: 5000,
+          readTimeout: 5000,
+        });
+        status = res.status;
+        payload = typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
+      } else {
+        const qs = new URLSearchParams({
           text: batch.join(', '),
           itc: 'bn-t-i0-und',
           num: '1',
@@ -1060,28 +1094,51 @@ async function fetchOnlineBengaliWords(words: string[]): Promise<Map<string, str
           cs: '1',
           ie: 'utf-8',
           oe: 'utf-8',
-        },
-        connectTimeout: 4500,
-        readTimeout: 4500,
-      });
-
-      const payload = typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
-      if (res.status >= 200 && res.status < 300 && Array.isArray(payload) && payload[0] === 'SUCCESS') {
-        const items = payload[1];
-        if (Array.isArray(items)) {
-          items.forEach((entry, idx) => {
-            const sourceWord = typeof entry?.[0] === 'string' ? entry[0].trim().toLowerCase() : '';
-            const candidate = entry?.[1]?.[0];
-            if (typeof candidate === 'string' && candidate.trim()) {
-              const key = sourceWord || batch[idx]?.toLowerCase() || '';
-              if (key) {
-                resultMap.set(key, candidate.trim());
-              }
-            }
+        });
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 5000);
+        try {
+          const res = await fetch(`https://inputtools.google.com/request?${qs.toString()}`, {
+            signal: controller.signal,
           });
+          status = res.status;
+          payload = await res.json().catch(() => null);
+        } finally {
+          clearTimeout(timer);
         }
       }
-    } catch {
+
+      if (status < 200 || status >= 300 || !Array.isArray(payload) || payload[0] !== 'SUCCESS') {
+        if (throwOnFailure) {
+          throw new Error(
+            'অনলাইন সার্ভারে সংযোগ করা যায়নি। ইন্টারনেট চেক করে আবার চেষ্টা করুন অথবা অফলাইন বাটন ব্যবহার করুন।'
+          );
+        }
+        continue;
+      }
+
+      const items = payload[1];
+      if (Array.isArray(items)) {
+        items.forEach((entry, idx) => {
+          const sourceWord = typeof entry?.[0] === 'string' ? entry[0].trim().toLowerCase() : '';
+          const candidate = entry?.[1]?.[0];
+          if (typeof candidate === 'string' && candidate.trim()) {
+            const key = sourceWord || batch[idx]?.toLowerCase() || '';
+            if (key) {
+              resultMap.set(key, candidate.trim());
+            }
+          }
+        });
+      }
+    } catch (err) {
+      if (throwOnFailure) {
+        if (err instanceof Error && err.message.includes('অনলাইন')) {
+          throw err;
+        }
+        throw new Error(
+          'অনলাইন সার্ভারে সংযোগ করা যায়নি। ইন্টারনেট চেক করে আবার চেষ্টা করুন অথবা অফলাইন বাটন ব্যবহার করুন।'
+        );
+      }
       // Network offline or timeout; offline fallback handles remaining words
     }
   }
@@ -1089,32 +1146,18 @@ async function fetchOnlineBengaliWords(words: string[]): Promise<Map<string, str
   return resultMap;
 }
 
-export async function convertScheduleTextAndroidHybrid(
+async function convertScheduleTextWithMode(
   rawText: string,
   targetLang: 'bn' | 'en',
-  configuredApiBase = ''
+  strictOnline: boolean
 ): Promise<string> {
   if (!rawText || !rawText.trim()) return rawText;
 
   const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
-
-  // 1. Optional custom remote Gemini backend if VITE_API_BASE_URL is configured
-  if (configuredApiBase && isOnline) {
-    try {
-      const res = await CapacitorHttp.post({
-        url: `${configuredApiBase}/api/convert-bengali`,
-        headers: { 'Content-Type': 'application/json' },
-        data: { text: rawText, targetLang },
-        connectTimeout: 8000,
-        readTimeout: 15000,
-      });
-      const payload = typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
-      if (res.status >= 200 && res.status < 300 && typeof payload?.convertedText === 'string') {
-        return payload.convertedText;
-      }
-    } catch {
-      // Fall through to Google Input Tools / offline engine
-    }
+  if (strictOnline && !isOnline) {
+    throw new Error(
+      'ইন্টারনেট সংযোগ নেই। অনলাইন রূপান্তরের জন্য ইন্টারনেট চালু করুন অথবা অফলাইন বাটন ব্যবহার করুন।'
+    );
   }
 
   const { masked, protectedTokens } = maskScheduleSyntax(rawText);
@@ -1126,9 +1169,9 @@ export async function convertScheduleTextAndroidHybrid(
     const unknownWordMap = new Map<string, string>(); // lower -> original
 
     for (const match of masked.matchAll(phraseRegex)) {
-      const parts = match[0].split(/([ \t.']+)/);
+      const parts = match[0].split(/([ \t.'’]+)/);
       for (const part of parts) {
-        if (!part || /^[ \t.']+$/.test(part) || !/[A-Za-z]/.test(part)) continue;
+        if (!part || /^[ \t.'’]+$/.test(part) || !/[A-Za-z]/.test(part)) continue;
         const lower = part.toLowerCase();
         if (!EN_TO_BN_DICT[lower] && !enBnCache[lower] && !unknownWordMap.has(lower)) {
           unknownWordMap.set(lower, part);
@@ -1137,8 +1180,11 @@ export async function convertScheduleTextAndroidHybrid(
     }
 
     let onlineMap = new Map<string, string>();
-    if (unknownWordMap.size > 0 && isOnline) {
-      onlineMap = await fetchOnlineBengaliWords(Array.from(unknownWordMap.values()));
+    if (unknownWordMap.size > 0 && (strictOnline || isOnline)) {
+      onlineMap = await fetchOnlineBengaliWords(
+        Array.from(unknownWordMap.values()),
+        strictOnline
+      );
       const newPairs: Array<{ en: string; bn: string }> = [];
       onlineMap.forEach((bnVal, lowerKey) => {
         const origWord = unknownWordMap.get(lowerKey) || lowerKey;
@@ -1149,10 +1195,10 @@ export async function convertScheduleTextAndroidHybrid(
 
     const convertedMasked = masked.replace(phraseRegex, (phrase) => {
       if (!/[A-Za-z]/.test(phrase)) return phrase;
-      const parts = phrase.split(/([ \t.']+)/);
+      const parts = phrase.split(/([ \t.'’]+)/);
       return parts
         .map((part) => {
-          if (!part || /^[ \t.']+$/.test(part) || !/[A-Za-z]/.test(part)) return part;
+          if (!part || /^[ \t.'’]+$/.test(part) || !/[A-Za-z]/.test(part)) return part;
           const lower = part.toLowerCase();
           return (
             EN_TO_BN_DICT[lower] ??
@@ -1171,14 +1217,28 @@ export async function convertScheduleTextAndroidHybrid(
   const bnEnCache = readLearnedCache(BN_EN_CACHE_KEY);
   const convertedMasked = masked.replace(phraseRegex, (phrase) => {
     if (!/[\u0980-\u09FF]/.test(phrase)) return phrase;
-    const parts = phrase.split(/([ \t.']+)/);
+    const parts = phrase.split(/([ \t.'’]+)/);
     return parts
       .map((part) => {
-        if (!part || /^[ \t.']+$/.test(part) || !/[\u0980-\u09FF]/.test(part)) return part;
+        if (!part || /^[ \t.'’]+$/.test(part) || !/[\u0980-\u09FF]/.test(part)) return part;
         return BN_TO_EN_DICT[part] ?? bnEnCache[part] ?? transliterateWordBnToEn(part);
       })
       .join('');
   });
 
   return unmaskScheduleSyntax(convertedMasked, protectedTokens);
+}
+
+export async function convertScheduleTextAndroidHybrid(
+  rawText: string,
+  targetLang: 'bn' | 'en'
+): Promise<string> {
+  return convertScheduleTextWithMode(rawText, targetLang, false);
+}
+
+export async function convertScheduleTextOnlineOnly(
+  rawText: string,
+  targetLang: 'bn' | 'en'
+): Promise<string> {
+  return convertScheduleTextWithMode(rawText, targetLang, true);
 }
