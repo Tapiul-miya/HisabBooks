@@ -29,7 +29,7 @@ import {
 import { Capacitor } from '@capacitor/core';
 import { VehicleHisab, HisabTypeOption, GroupByMode } from '../types';
 import { Utils } from '../util/utils';
-import { convertScheduleTextOffline } from '../util/transliterate';
+import { convertScheduleTextAndroidHybrid } from '../util/transliterate';
 import { HisabStorage } from '../data/storage';
 
 interface AddHisabScreenProps {
@@ -846,24 +846,11 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
         .replace(/\/+$/, '');
 
       if (isNativeAndroid) {
-        let remoteConverted: string | null = null;
-        if (configuredApiBase) {
-          try {
-            const response = await fetch(`${configuredApiBase}/api/convert-bengali`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ text: currentText, targetLang }),
-            });
-            const data = await response.json().catch(() => null);
-            if (response.ok && typeof data?.convertedText === 'string') {
-              remoteConverted = data.convertedText;
-            }
-          } catch {
-            // Fall back to offline Android transliteration below when offline/unreachable
-          }
-        }
-
-        converted = remoteConverted ?? convertScheduleTextOffline(currentText, targetLang);
+        converted = await convertScheduleTextAndroidHybrid(
+          currentText,
+          targetLang,
+          configuredApiBase
+        );
       } else {
         const response = await fetch('/api/convert-bengali', {
           method: 'POST',

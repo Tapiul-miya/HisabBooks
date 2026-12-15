@@ -1,6 +1,7 @@
-// Offline Bengali <-> English phonetic transliteration utility for Android / Capacitor APK
+// Hybrid Online + Offline Bengali <-> English transliteration utility for Android / Capacitor APK
 // Preserves all numbers (0-9), time syntax (am, pm, to, till, until, start, stop),
 // unit suffixes (M, H), backticks, math operators, parentheses, and exact newlines.
+import { CapacitorHttp } from '@capacitor/core';
 
 const EN_TO_BN_DICT: Record<string, string> = {
   // Common schedule & vehicle words
@@ -35,25 +36,73 @@ const EN_TO_BN_DICT: Record<string, string> = {
   bali: 'বালি',
   it: 'ইট',
   pathor: 'পাথর',
-  bag: 'বস্তা',
   bags: 'বস্তা',
-  // Common Bengali names & surnames
-  arun: 'অরুণ',
-  sapon: 'স্বপন',
-  swapan: 'স্বপন',
-  manasaram: 'মনসারাম',
-  mansaram: 'মনসারাম',
-  akhuli: 'আখুলি',
+
+  // Bengali Surnames & common variants
+  chatergy: 'চ্যাটার্জি',
+  chattergy: 'চ্যাটার্জি',
+  chaterjee: 'চ্যাটার্জি',
+  chatterjee: 'চ্যাটার্জি',
+  chaterji: 'চ্যাটার্জি',
+  chatterji: 'চ্যাটার্জি',
+  chatterje: 'চ্যাটার্জি',
+  chattopadhyay: 'চট্টোপাধ্যায়',
+  banergy: 'ব্যানার্জি',
+  banerjee: 'ব্যানার্জি',
+  banerji: 'ব্যানার্জি',
+  bandyopadhyay: 'বন্দ্যোপাধ্যায়',
+  mukhergy: 'মুখার্জি',
+  mukherjee: 'মুখার্জি',
+  mukherji: 'মুখার্জি',
+  mukhopadhyay: 'মুখোপাধ্যায়',
+  ganguly: 'গাঙ্গুলি',
+  ganguli: 'গাঙ্গুলি',
+  gangopadhyay: 'গঙ্গোপাধ্যায়',
+  bhattacharya: 'ভট্টাচার্য',
+  bhattacharjee: 'ভট্টাচার্য',
+  bhattacharji: 'ভট্টাচার্য',
+  chakraborty: 'চক্রবর্তী',
+  chakroborty: 'চক্রবর্তী',
+  chakrabarti: 'চক্রবর্তী',
+  chakravarty: 'চক্রবর্তী',
+  chowdhury: 'চৌধুরী',
+  choudhury: 'চৌধুরী',
+  choudhary: 'চৌধুরী',
+  chaudhuri: 'চৌধুরী',
+  majumdar: 'মজুমদার',
+  mazumdar: 'মজুমদার',
+  majumder: 'মজুমদার',
+  mazumder: 'মজুমদার',
+  sengupta: 'সেনগুপ্ত',
+  dasgupta: 'দাশগুপ্ত',
+  bhowmik: 'ভৌমিক',
+  bhoumik: 'ভৌমিক',
+  adhikari: 'অধিকারী',
+  adhikary: 'অধিকারী',
+  pramanik: 'প্রামাণিক',
+  karmakar: 'কর্মকার',
+  kumbhakar: 'কুম্ভকার',
+  sutradhar: 'সূত্রধর',
+  malakar: 'মালাকার',
+  mahato: 'মাহাতো',
+  mahata: 'মাহাতো',
+  mahatoa: 'মাহাতো',
+  mahanta: 'মহান্ত',
+  singha: 'সিংহ',
+  sinha: 'সিনহা',
+  singh: 'সিং',
   nondi: 'নন্দী',
   nandi: 'নন্দী',
   kundu: 'কুন্ডু',
   bauri: 'বাউরি',
   bouri: 'বাউরি',
+  akhuli: 'আখুলি',
   nayok: 'নায়ক',
   nayek: 'নায়েক',
   nayak: 'নায়ক',
   ghosh: 'ঘোষ',
   ghos: 'ঘোষ',
+  ghose: 'ঘোষ',
   bagdi: 'বাগদি',
   vandari: 'ভান্ডারী',
   bhandari: 'ভান্ডারী',
@@ -62,6 +111,7 @@ const EN_TO_BN_DICT: Record<string, string> = {
   dey: 'দে',
   mondal: 'মন্ডল',
   mandal: 'মন্ডল',
+  mondol: 'মন্ডল',
   biswas: 'বিশ্বাস',
   roy: 'রায়',
   ray: 'রায়',
@@ -69,11 +119,14 @@ const EN_TO_BN_DICT: Record<string, string> = {
   pal: 'পাল',
   sen: 'সেন',
   bose: 'বসু',
+  basu: 'বসু',
   mitra: 'মিত্র',
   dutta: 'দত্ত',
   datta: 'দত্ত',
   sarkar: 'সরকার',
+  sircar: 'সরকার',
   sardar: 'সর্দার',
+  sarder: 'সর্দার',
   haldar: 'হালদার',
   halder: 'হালদার',
   patra: 'পাত্র',
@@ -83,14 +136,130 @@ const EN_TO_BN_DICT: Record<string, string> = {
   jana: 'জানা',
   manna: 'মান্না',
   hazra: 'হাজরা',
+  hajra: 'হাজরা',
   khan: 'খান',
   sheikh: 'শেখ',
   sk: 'শেখ',
-  mondol: 'মন্ডল',
+  sekh: 'শেখ',
   molla: 'মোল্লা',
+  mollah: 'মোল্লা',
   islam: 'ইসলাম',
   ali: 'আলী',
   rahman: 'রহমান',
+  rahaman: 'রহমান',
+  saha: 'সাহা',
+  shaha: 'সাহা',
+  sadhu: 'সাধু',
+  samanta: 'সামন্ত',
+  santra: 'সাঁতরা',
+  malik: 'মালিক',
+  mallick: 'মল্লিক',
+  mallik: 'মল্লিক',
+  maji: 'মাজি',
+  majhi: 'মাঝি',
+  murmu: 'মুর্মু',
+  soren: 'সোরেন',
+  tudu: 'টুডু',
+  hansda: 'হাঁসদা',
+  hembram: 'হেমব্রম',
+  gorai: 'গড়াই',
+  garai: 'গড়াই',
+  laha: 'লাহা',
+  mishra: 'মিশ্র',
+  misra: 'মিশ্র',
+  panda: 'পান্ডা',
+  ojha: 'ওঝা',
+  tiwari: 'তিওয়ারি',
+  pandey: 'পান্ডে',
+  yadav: 'যাদব',
+  shaw: 'সাউ',
+  sahu: 'সাহু',
+  ansari: 'আনসারী',
+  laskar: 'লস্কর',
+  tarafdar: 'তরফদার',
+  talukdar: 'তালুকদার',
+  kazi: 'কাজী',
+  mirza: 'মির্জা',
+  fakir: 'ফকির',
+  bepari: 'বেপারী',
+  patel: 'প্যাটেল',
+  koley: 'কোলে',
+  kole: 'কোলে',
+  naskar: 'নস্কর',
+  purkait: 'পুরকাইত',
+  gayen: 'গায়েন',
+  baidya: 'বৈদ্য',
+  barik: 'বারিক',
+  lohar: 'লোহার',
+  bag: 'বাগ',
+  ruidas: 'রুইদাস',
+  rabidas: 'রবিদাস',
+  dome: 'ডোম',
+  dom: 'ডোম',
+  tanti: 'তাঁতি',
+  modak: 'মোদক',
+  shil: 'শীল',
+  sil: 'শীল',
+  ghorai: 'ঘোড়াই',
+  ghorui: 'ঘড়ুই',
+  dinda: 'দিন্দা',
+  bhuiya: 'ভুঁইয়া',
+  bhuinya: 'ভুঁইয়া',
+  roybarman: 'রায়বর্মণ',
+  barman: 'বর্মণ',
+  burman: 'বর্মণ',
+  debnath: 'দেবনাথ',
+  nath: 'নাথ',
+  gupta: 'গুপ্ত',
+  kar: 'কর',
+  guha: 'গুহ',
+  chanda: 'চন্দ',
+  chandra: 'চন্দ্র',
+  bagchi: 'বাগচী',
+  lahiri: 'লাহিড়ী',
+  sanyal: 'সান্যাল',
+  goswami: 'গোস্বামী',
+  ghoshal: 'ঘোষাল',
+  ghosal: 'ঘোষাল',
+  bhatta: 'ভট্ট',
+
+  // Common First Names
+  tonu: 'তনু',
+  tanu: 'তনু',
+  monu: 'মনু',
+  manu: 'মনু',
+  sonu: 'সোনু',
+  raju: 'রাজু',
+  bapi: 'বাপি',
+  rony: 'রনি',
+  jony: 'জনি',
+  tony: 'টনি',
+  bobby: 'ববি',
+  boby: 'ববি',
+  popy: 'পপি',
+  bablu: 'বাবলু',
+  bhola: 'ভোলা',
+  kanu: 'কানু',
+  lalu: 'লালু',
+  shibu: 'শিবু',
+  sibu: 'শিবু',
+  dipu: 'দীপু',
+  tipu: 'টিপু',
+  mithu: 'মিঠু',
+  mithun: 'মিঠুন',
+  liton: 'লিটন',
+  ripon: 'রিপন',
+  shipon: 'শিপন',
+  sujon: 'সুজন',
+  sohan: 'সোহান',
+  rohan: 'রোহান',
+  arun: 'অরুণ',
+  sapon: 'স্বপন',
+  swapan: 'স্বপন',
+  tapan: 'তপন',
+  topon: 'তপন',
+  manasaram: 'মনসারাম',
+  mansaram: 'মনসারাম',
   rahim: 'রহিম',
   karim: 'করিম',
   rahul: 'রাহুল',
@@ -105,11 +274,13 @@ const EN_TO_BN_DICT: Record<string, string> = {
   dhananjoy: 'ধনঞ্জয়',
   sumvunath: 'শম্ভুনাথ',
   shambhunath: 'শম্ভুনাথ',
+  shambhu: 'শম্ভু',
   barun: 'বরুণ',
   nobin: 'নবীন',
   nabin: 'নবীন',
   ramkrisno: 'রামকৃষ্ণ',
   ramkrishna: 'রামকৃষ্ণ',
+  krishna: 'কৃষ্ণ',
   bidhan: 'বিধান',
   kornodeb: 'কর্ণদেব',
   karnadev: 'কর্ণদেব',
@@ -118,12 +289,19 @@ const EN_TO_BN_DICT: Record<string, string> = {
   sourup: 'সৌরূপ',
   sourov: 'সৌরভ',
   sourav: 'সৌরভ',
+  saurav: 'সৌরভ',
+  gourav: 'গৌরভ',
+  gaurav: 'গৌরভ',
+  goutam: 'গৌতম',
+  gautam: 'গৌতম',
   raghunath: 'রঘুনাথ',
   voirob: 'ভৈরব',
   bhairab: 'ভৈরব',
   robin: 'রবিন',
   rabin: 'রবিন',
   alok: 'অলোক',
+  ashok: 'অশোক',
+  asok: 'অশোক',
   basudeb: 'বাসুদেব',
   basudev: 'বাসুদেব',
   gopal: 'গোপাল',
@@ -134,10 +312,153 @@ const EN_TO_BN_DICT: Record<string, string> = {
   baren: 'বরেন',
   pores: 'পরেশ',
   paresh: 'পরেশ',
+  naresh: 'নরেশ',
+  suresh: 'সুরেশ',
+  ramesh: 'রমেশ',
+  mahesh: 'মহেশ',
+  ganesh: 'গণেশ',
+  dinesh: 'দীনেশ',
+  umesh: 'উমেশ',
   bipottaron: 'বিপত্তারণ',
   bipattaran: 'বিপত্তারণ',
   ranjon: 'রঞ্জন',
   ranjan: 'রঞ্জন',
+  ranjit: 'রঞ্জিত',
+  sanjit: 'সঞ্জিত',
+  sujit: 'সুজিৎ',
+  ajit: 'অজিৎ',
+  biswajit: 'বিশ্বজিৎ',
+  prosenjit: 'প্রসেনজিৎ',
+  prasenjit: 'প্রসেনজিৎ',
+  surajit: 'সুরজিৎ',
+  subhajit: 'শুভজিৎ',
+  satyajit: 'সত্যজিৎ',
+  indrajit: 'ইন্দ্রজিৎ',
+  tapas: 'তাপস',
+  tapos: 'তাপস',
+  subhash: 'সুভাষ',
+  subhas: 'সুভাষ',
+  bikash: 'বিকাশ',
+  prakash: 'প্রকাশ',
+  palash: 'পলাশ',
+  polash: 'পলাশ',
+  dipak: 'দীপক',
+  deepak: 'দীপক',
+  sanjay: 'সঞ্জয়',
+  sanjoy: 'সঞ্জয়',
+  bijoy: 'বিজয়',
+  vijay: 'বিজয়',
+  ajoy: 'অজয়',
+  ajay: 'অজয়',
+  sujoy: 'সুজয়',
+  abhishek: 'অভিষেক',
+  avishek: 'অভিষেক',
+  uttam: 'উত্তম',
+  gobinda: 'গোবিন্দ',
+  gobindo: 'গোবিন্দ',
+  shyamal: 'শ্যামল',
+  syamal: 'শ্যামল',
+  kamal: 'কমল',
+  komol: 'কমল',
+  bimal: 'বিমল',
+  bimol: 'বিমল',
+  nirmal: 'নির্মল',
+  amal: 'অমল',
+  dilip: 'দিলীপ',
+  pradip: 'প্রদীপ',
+  pradeep: 'প্রদীপ',
+  sandip: 'সন্দীপ',
+  sudip: 'সুদীপ',
+  suman: 'সুমন',
+  sumon: 'সুমন',
+  susanta: 'সুশান্ত',
+  sushanta: 'সুশান্ত',
+  prashanta: 'প্রশান্ত',
+  prasanta: 'প্রশান্ত',
+  ananta: 'অনন্ত',
+  basanta: 'বসন্ত',
+  hemanta: 'হেমন্ত',
+  sukanta: 'সুকান্ত',
+  jayanta: 'জয়ন্ত',
+  joyonto: 'জয়ন্ত',
+  ashis: 'আশিস',
+  ashish: 'আশিস',
+  debashis: 'দেবাশিস',
+  debasis: 'দেবাশিস',
+  subrata: 'সুব্রত',
+  subroto: 'সুব্রত',
+  partha: 'পার্থ',
+  kartik: 'কার্তিক',
+  rupam: 'রূপম',
+  anupam: 'অনুপম',
+  anup: 'অনুপ',
+  swarup: 'স্বরূপ',
+  arup: 'অরূপ',
+  soumen: 'সৌমেন',
+  soumitra: 'সৌমিত্র',
+  sajib: 'সজীব',
+  rajib: 'রাজীব',
+  sanjib: 'সঞ্জীব',
+  biplab: 'বিপ্লব',
+  biplob: 'বিপ্লব',
+  milan: 'মিলন',
+  milon: 'মিলন',
+  chandan: 'চন্দন',
+  nandan: 'নন্দন',
+  madan: 'মদন',
+  badal: 'বাদল',
+  manoj: 'মনোজ',
+  pankaj: 'পঙ্কজ',
+  vinod: 'বিনোদ',
+  binod: 'বিনোদ',
+  anirban: 'অনির্বাণ',
+  koushik: 'কৌশিক',
+  kaushik: 'কৌশিক',
+  souvik: 'সৌভিক',
+  somnath: 'সোমনাথ',
+  biswanath: 'বিশ্বনাথ',
+  amar: 'অমর',
+  samar: 'সমর',
+  tushar: 'তুষার',
+  subham: 'শুভম',
+  shubham: 'শুভম',
+  pritam: 'প্রীতম',
+  arindam: 'অরিন্দম',
+  subhankar: 'শুভঙ্কর',
+  dipankar: 'দীপঙ্কর',
+  sankar: 'শঙ্কর',
+  shankar: 'শঙ্কর',
+  sekhar: 'শেখর',
+  shekhar: 'শেখর',
+  narayan: 'নারায়ণ',
+  jagannath: 'জগন্নাথ',
+  nitai: 'নিতাই',
+  nimai: 'নিমাই',
+  gour: 'গৌর',
+  ashim: 'অসীম',
+  asim: 'অসীম',
+  wasim: 'ওয়াসিম',
+  nasim: 'নাসিম',
+  shamim: 'শামীম',
+  salim: 'সেলিম',
+  faruk: 'ফারুক',
+  rakib: 'রাকিব',
+  sakib: 'সাকিব',
+  akbar: 'আকবর',
+  anwar: 'আনোয়ার',
+  imran: 'ইমরান',
+  arman: 'আরমান',
+  salman: 'সালমান',
+  ismail: 'ইসমাইল',
+  ibrahim: 'ইব্রাহিম',
+  rafiq: 'রফিক',
+  shafiq: 'শফিক',
+  hasan: 'হাসান',
+  hossain: 'হোসেন',
+  mizan: 'মিজান',
+  rasel: 'রাসেল',
+  sohel: 'সোহেল',
+  habib: 'হাবিব',
   tapiul: 'তাপিউল',
   kasim: 'কাসিম',
   kashem: 'কাশেম',
@@ -170,9 +491,32 @@ const BN_TO_EN_DICT: Record<string, string> = {
   বস্তা: 'bag',
   ভিআইপি: 'VIP',
   ওকে: 'OK',
+  তনু: 'Tonu',
+  চ্যাটার্জি: 'Chatterjee',
+  চট্টোপাধ্যায়: 'Chattopadhyay',
+  ব্যানার্জি: 'Banerjee',
+  বন্দ্যোপাধ্যায়: 'Bandyopadhyay',
+  মুখার্জি: 'Mukherjee',
+  মুখোপাধ্যায়: 'Mukhopadhyay',
+  গাঙ্গুলি: 'Ganguly',
+  গঙ্গোপাধ্যায়: 'Gangopadhyay',
+  ভট্টাচার্য: 'Bhattacharya',
+  চক্রবর্তী: 'Chakraborty',
+  চৌধুরী: 'Chowdhury',
+  মজুমদার: 'Majumdar',
+  সেনগুপ্ত: 'Sengupta',
+  দাশগুপ্ত: 'Dasgupta',
+  ভৌমিক: 'Bhowmik',
+  অধিকারী: 'Adhikari',
+  প্রামাণিক: 'Pramanik',
+  কর্মকার: 'Karmakar',
+  মাহাতো: 'Mahato',
+  সিংহ: 'Singha',
+  সিনহা: 'Sinha',
   অরুণ: 'Arun',
   স্বপন: 'Sapon',
   সপন: 'Sapon',
+  তপন: 'Tapan',
   মনসারাম: 'Manasaram',
   আঁখুলি: 'Akhuli',
   আখুলি: 'Akhuli',
@@ -306,8 +650,10 @@ const EN_VOWEL_STANDALONE: Array<[string, string]> = [
   ['ii', 'ঈ'],
   ['oo', 'উ'],
   ['uu', 'ঊ'],
+  ['ai', 'আই'],
   ['oi', 'ঐ'],
   ['ou', 'ঔ'],
+  ['au', 'ঔ'],
   ['ri', 'ঋ'],
   ['a', 'অ'],
   ['i', 'ই'],
@@ -322,8 +668,10 @@ const EN_VOWEL_KAR: Array<[string, string]> = [
   ['ii', 'ী'],
   ['oo', 'ু'],
   ['uu', 'ূ'],
+  ['ai', 'াই'],
   ['oi', 'ৈ'],
   ['ou', 'ৌ'],
+  ['au', 'ৌ'],
   ['ri', 'ৃ'],
   ['a', 'া'],
   ['i', 'ি'],
@@ -339,19 +687,48 @@ function transliterateWordEnToBn(word: string): string {
     return EN_TO_BN_DICT[lower];
   }
 
+  // Handle common English-Bengali surname/name endings cleanly before phonetic pass
+  let working = lower;
+  let suffixBn = '';
+  if (working.length > 4) {
+    if (/(rgy|rjee|rji)$/.test(working)) {
+      working = working.replace(/(rgy|rjee|rji)$/, '');
+      suffixBn = 'র্জি';
+    } else if (/(gy|jee|ji)$/.test(working)) {
+      working = working.replace(/(gy|jee|ji)$/, '');
+      suffixBn = 'জি';
+    } else if (/(?:[bcdfghjklmnpqrstvwxz])y$/.test(working)) {
+      suffixBn = 'ি';
+      working = working.slice(0, -1);
+    } else if (/(ee|ie)$/.test(working) && working.length > 4) {
+      suffixBn = 'ি';
+      working = working.slice(0, -2);
+    }
+  }
+
+  // Collapse double English letters like tt, kk, pp, bb, dd (except nn/ll/mm which can be Bangla geminates)
+  working = working.replace(/([bcdfghjkpqrstvwxz])\1/g, '$1');
+
   let out = '';
   let i = 0;
   let lastWasConsonant = false;
 
-  while (i < lower.length) {
-    const rest = lower.slice(i);
+  while (i < working.length) {
+    const rest = working.slice(i);
+
+    // Handle 'cha' at start followed by 't'/'p'/'k' (e.g. Chater..., Chaterjee) -> 'চ্যা'
+    if (i === 0 && /^cha(?:t|p|k|r)/.test(rest) && suffixBn.includes('জি')) {
+      out += 'চ্যা';
+      i += 3;
+      lastWasConsonant = false;
+      continue;
+    }
 
     if (lastWasConsonant) {
       let matchedVowel = false;
       for (const [pat, kar] of EN_VOWEL_KAR) {
         if (rest.startsWith(pat)) {
-          // If 'o' is at the end of word and previous consonant wasn't silent, often 'ো'
-          if (pat === 'o' && i + 1 === lower.length && out.length > 0) {
+          if (pat === 'o' && i + 1 === working.length && !suffixBn && out.length > 0) {
             out += 'ো';
           } else {
             out += kar;
@@ -380,8 +757,12 @@ function transliterateWordEnToBn(word: string): string {
     let matchedConsonant = false;
     for (const [pat, cons] of EN_CONSONANT_CLUSTERS) {
       if (rest.startsWith(pat)) {
-        // Special handling for 'y' after vowel/consonant at end -> 'য়' or '্য'
-        out += cons;
+        // In English-origin '-ter'/'-er' words with 't' (like Chater...), 't' often sounds like 'ট'
+        if (pat === 't' && i > 0 && /^t(?:e|a)r/.test(rest) && suffixBn) {
+          out += 'ট';
+        } else {
+          out += cons;
+        }
         i += pat.length;
         lastWasConsonant = pat !== 'ng' && pat !== 'y';
         matchedConsonant = true;
@@ -390,12 +771,17 @@ function transliterateWordEnToBn(word: string): string {
     }
     if (matchedConsonant) continue;
 
-    out += word[i];
+    out += working[i];
     i += 1;
     lastWasConsonant = false;
   }
 
-  return out;
+  // If word ended with a bare vowel sign and has suffixBn starting with 'র্' (like 'র্জি'), e.g., Chate -> চাটে -> চ্যাটার্জি
+  if (suffixBn === 'র্জি' && out.endsWith('ে')) {
+    out = out.slice(0, -1) + 'া';
+  }
+
+  return out + suffixBn;
 }
 
 const BN_CONSONANTS: Record<string, string> = {
@@ -511,7 +897,6 @@ function transliterateWordBnToEn(word: string): string {
     }
 
     if (BN_CONSONANTS[ch] !== undefined) {
-      // Handle nukta combinations (ড+়, ঢ+়, য+়) if not precomposed
       if ((ch === 'ড' || ch === 'ঢ' || ch === 'য') && next === '়') {
         out += ch === 'য' ? 'y' : ch === 'ড' ? 'r' : 'rh';
         i += 1;
@@ -529,7 +914,6 @@ function transliterateWordBnToEn(word: string): string {
 
       out += BN_CONSONANTS[ch];
 
-      // Add inherent vowel 'o' or 'a' if followed directly by another consonant (not hasant, not kar, not end of word)
       if (next && next !== '্' && !BN_KARS[next] && BN_CONSONANTS[next] !== undefined) {
         if (next !== 'ং' && next !== 'ঃ' && next !== 'ঁ') {
           out += 'o';
@@ -557,12 +941,7 @@ function transliteratePhrase(phrase: string, targetLang: 'bn' | 'en'): string {
     .join('');
 }
 
-export function convertScheduleTextOffline(
-  rawText: string,
-  targetLang: 'bn' | 'en'
-): string {
-  if (!rawText || !rawText.trim()) return rawText;
-
+function maskScheduleSyntax(rawText: string) {
   const protectedTokens: string[] = [];
   const protect = (match: string) => {
     const idx = protectedTokens.length;
@@ -582,6 +961,22 @@ export function convertScheduleTextOffline(
     )
     .replace(/\b\d+(?:\.\d+)?[MH]\b/g, protect);
 
+  return { masked, protectedTokens };
+}
+
+function unmaskScheduleSyntax(text: string, protectedTokens: string[]): string {
+  return text.replace(/\uE010(\d+)\uE011/g, (_m, idxStr) => {
+    return protectedTokens[Number(idxStr)] ?? '';
+  });
+}
+
+export function convertScheduleTextOffline(
+  rawText: string,
+  targetLang: 'bn' | 'en'
+): string {
+  if (!rawText || !rawText.trim()) return rawText;
+
+  const { masked, protectedTokens } = maskScheduleSyntax(rawText);
   const phraseRegex =
     /[A-Za-z\u0980-\u09FF]+(?:(?:[ \t]+|\.[ \t]*|['’])[A-Za-z\u0980-\u09FF]+)*/g;
 
@@ -594,7 +989,196 @@ export function convertScheduleTextOffline(
     return transliteratePhrase(phrase, targetLang);
   });
 
-  return convertedMasked.replace(/\uE010(\d+)\uE011/g, (_m, idxStr) => {
-    return protectedTokens[Number(idxStr)] ?? '';
+  return unmaskScheduleSyntax(convertedMasked, protectedTokens);
+}
+
+const EN_BN_CACHE_KEY = 'hisab_translit_en_bn_cache_v1';
+const BN_EN_CACHE_KEY = 'hisab_translit_bn_en_cache_v1';
+const MAX_LEARNED_ENTRIES = 500;
+
+function readLearnedCache(key: string): Record<string, string> {
+  try {
+    if (typeof localStorage === 'undefined') return {};
+    const raw = localStorage.getItem(key);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveLearnedPairs(pairs: Array<{ en: string; bn: string }>) {
+  if (!pairs.length || typeof localStorage === 'undefined') return;
+  try {
+    const enBn = readLearnedCache(EN_BN_CACHE_KEY);
+    const bnEn = readLearnedCache(BN_EN_CACHE_KEY);
+
+    for (const { en, bn } of pairs) {
+      const cleanEn = en.trim();
+      const cleanBn = bn.trim();
+      if (!cleanEn || !cleanBn) continue;
+      enBn[cleanEn.toLowerCase()] = cleanBn;
+      if (!BN_TO_EN_DICT[cleanBn]) {
+        const formattedEn = cleanEn.charAt(0).toUpperCase() + cleanEn.slice(1);
+        bnEn[cleanBn] = formattedEn;
+      }
+    }
+
+    const trimObject = (obj: Record<string, string>) => {
+      const keys = Object.keys(obj);
+      if (keys.length <= MAX_LEARNED_ENTRIES) return obj;
+      const trimmed: Record<string, string> = {};
+      for (const k of keys.slice(keys.length - MAX_LEARNED_ENTRIES)) {
+        trimmed[k] = obj[k];
+      }
+      return trimmed;
+    };
+
+    localStorage.setItem(EN_BN_CACHE_KEY, JSON.stringify(trimObject(enBn)));
+    localStorage.setItem(BN_EN_CACHE_KEY, JSON.stringify(trimObject(bnEn)));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+async function fetchOnlineBengaliWords(words: string[]): Promise<Map<string, string>> {
+  const resultMap = new Map<string, string>();
+  if (!words.length) return resultMap;
+
+  const chunkSize = 20;
+  for (let start = 0; start < words.length; start += chunkSize) {
+    const batch = words.slice(start, start + chunkSize);
+    try {
+      const res = await CapacitorHttp.get({
+        url: 'https://inputtools.google.com/request',
+        params: {
+          text: batch.join(', '),
+          itc: 'bn-t-i0-und',
+          num: '1',
+          cp: '0',
+          cs: '1',
+          ie: 'utf-8',
+          oe: 'utf-8',
+        },
+        connectTimeout: 4500,
+        readTimeout: 4500,
+      });
+
+      const payload = typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
+      if (res.status >= 200 && res.status < 300 && Array.isArray(payload) && payload[0] === 'SUCCESS') {
+        const items = payload[1];
+        if (Array.isArray(items)) {
+          items.forEach((entry, idx) => {
+            const sourceWord = typeof entry?.[0] === 'string' ? entry[0].trim().toLowerCase() : '';
+            const candidate = entry?.[1]?.[0];
+            if (typeof candidate === 'string' && candidate.trim()) {
+              const key = sourceWord || batch[idx]?.toLowerCase() || '';
+              if (key) {
+                resultMap.set(key, candidate.trim());
+              }
+            }
+          });
+        }
+      }
+    } catch {
+      // Network offline or timeout; offline fallback handles remaining words
+    }
+  }
+
+  return resultMap;
+}
+
+export async function convertScheduleTextAndroidHybrid(
+  rawText: string,
+  targetLang: 'bn' | 'en',
+  configuredApiBase = ''
+): Promise<string> {
+  if (!rawText || !rawText.trim()) return rawText;
+
+  const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+
+  // 1. Optional custom remote Gemini backend if VITE_API_BASE_URL is configured
+  if (configuredApiBase && isOnline) {
+    try {
+      const res = await CapacitorHttp.post({
+        url: `${configuredApiBase}/api/convert-bengali`,
+        headers: { 'Content-Type': 'application/json' },
+        data: { text: rawText, targetLang },
+        connectTimeout: 8000,
+        readTimeout: 15000,
+      });
+      const payload = typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
+      if (res.status >= 200 && res.status < 300 && typeof payload?.convertedText === 'string') {
+        return payload.convertedText;
+      }
+    } catch {
+      // Fall through to Google Input Tools / offline engine
+    }
+  }
+
+  const { masked, protectedTokens } = maskScheduleSyntax(rawText);
+  const phraseRegex =
+    /[A-Za-z\u0980-\u09FF]+(?:(?:[ \t]+|\.[ \t]*|['’])[A-Za-z\u0980-\u09FF]+)*/g;
+
+  if (targetLang === 'bn') {
+    const enBnCache = readLearnedCache(EN_BN_CACHE_KEY);
+    const unknownWordMap = new Map<string, string>(); // lower -> original
+
+    for (const match of masked.matchAll(phraseRegex)) {
+      const parts = match[0].split(/([ \t.']+)/);
+      for (const part of parts) {
+        if (!part || /^[ \t.']+$/.test(part) || !/[A-Za-z]/.test(part)) continue;
+        const lower = part.toLowerCase();
+        if (!EN_TO_BN_DICT[lower] && !enBnCache[lower] && !unknownWordMap.has(lower)) {
+          unknownWordMap.set(lower, part);
+        }
+      }
+    }
+
+    let onlineMap = new Map<string, string>();
+    if (unknownWordMap.size > 0 && isOnline) {
+      onlineMap = await fetchOnlineBengaliWords(Array.from(unknownWordMap.values()));
+      const newPairs: Array<{ en: string; bn: string }> = [];
+      onlineMap.forEach((bnVal, lowerKey) => {
+        const origWord = unknownWordMap.get(lowerKey) || lowerKey;
+        newPairs.push({ en: origWord, bn: bnVal });
+      });
+      saveLearnedPairs(newPairs);
+    }
+
+    const convertedMasked = masked.replace(phraseRegex, (phrase) => {
+      if (!/[A-Za-z]/.test(phrase)) return phrase;
+      const parts = phrase.split(/([ \t.']+)/);
+      return parts
+        .map((part) => {
+          if (!part || /^[ \t.']+$/.test(part) || !/[A-Za-z]/.test(part)) return part;
+          const lower = part.toLowerCase();
+          return (
+            EN_TO_BN_DICT[lower] ??
+            onlineMap.get(lower) ??
+            enBnCache[lower] ??
+            transliterateWordEnToBn(part)
+          );
+        })
+        .join('');
+    });
+
+    return unmaskScheduleSyntax(convertedMasked, protectedTokens);
+  }
+
+  // targetLang === 'en'
+  const bnEnCache = readLearnedCache(BN_EN_CACHE_KEY);
+  const convertedMasked = masked.replace(phraseRegex, (phrase) => {
+    if (!/[\u0980-\u09FF]/.test(phrase)) return phrase;
+    const parts = phrase.split(/([ \t.']+)/);
+    return parts
+      .map((part) => {
+        if (!part || /^[ \t.']+$/.test(part) || !/[\u0980-\u09FF]/.test(part)) return part;
+        return BN_TO_EN_DICT[part] ?? bnEnCache[part] ?? transliterateWordBnToEn(part);
+      })
+      .join('');
   });
+
+  return unmaskScheduleSyntax(convertedMasked, protectedTokens);
 }

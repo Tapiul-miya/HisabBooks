@@ -6,20 +6,20 @@ const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === 'production';
 
 const BENGALI_LIST_INSTRUCTION = `You are a Bengali transliteration engine.
-You receive a JSON array of short English/Romanized names, acronyms, or words (e.g. customer names, place names, work notes like "Arun nondi", "Sapon nondi", "trip", "Anytext", "JCB", "VIP").
-Return a JSON array of the EXACT SAME LENGTH, in the EXACT SAME ORDER, converting EVERY item completely into natural Bengali script (বাংলা).
+You receive a JSON array of objects with { id, text } where text is a short English/Romanized name, acronym, or word (e.g. "Arun nondi", "Sapon nondi", "Tonu Chatergy", "trip", "Anytext", "JCB").
+Return a JSON array of { id, text } objects with the EXACT SAME id values, converting EVERY text completely into natural Bengali script (বাংলা).
 Rules:
-1. Convert EVERY English word, name, or acronym phonetically into Bengali script (e.g. "Arun nondi" -> "অরুণ নন্দী", "Sapon nondi" -> "স্বপন নন্দী", "trip" -> "ট্রিপ", "JCB" -> "জেসিবি"). Do NOT leave any English letters unconverted.
+1. Convert EVERY English word, name, or acronym phonetically into natural Bengali script (e.g. "Tonu Chatergy" -> "তনু চ্যাটার্জি", "Arun nondi" -> "অরুণ নন্দী", "Sapon nondi" -> "স্বপন নন্দী", "trip" -> "ট্রিপ", "JCB" -> "জেসিবি"). Do NOT leave any English letters unconverted.
 2. Keep any digits (0-9) in English numerals if present.
-3. Never merge, split, skip, or reorder array items. Output length MUST equal input length.`;
+3. Preserve every id exactly and do not omit or merge items.`;
 
 const ENGLISH_LIST_INSTRUCTION = `You are an English/Romanized transliteration engine.
-You receive a JSON array of short Bengali names or words (e.g. "অরুণ নন্দী", "স্বপন নন্দী", "ট্রিপ", "জেসিবি").
-Return a JSON array of the EXACT SAME LENGTH, in the EXACT SAME ORDER, converting EVERY item completely into clean, natural English/Romanized spelling (e.g. "অরুণ নন্দী" -> "Arun Nandi", "স্বপন নন্দী" -> "Sapon Nandi", "ট্রিপ" -> "trip", "জেসিবি" -> "JCB").
+You receive a JSON array of objects with { id, text } where text is a short Bengali name or word (e.g. "তনু চ্যাটার্জি", "অরুণ নন্দী", "স্বপন নন্দী", "ট্রিপ", "জেসিবি").
+Return a JSON array of { id, text } objects with the EXACT SAME id values, converting EVERY text completely into clean, natural English/Romanized spelling (e.g. "তনু চ্যাটার্জি" -> "Tonu Chatterjee", "অরুণ নন্দী" -> "Arun Nandi", "স্বপন নন্দী" -> "Sapon Nandi", "ট্রিপ" -> "trip", "জেসিবি" -> "JCB").
 Rules:
 1. Do NOT leave any Bengali characters unconverted.
 2. Keep any digits (0-9 or ০-৯) untouched if present.
-3. Never merge, split, skip, or reorder array items. Output length MUST equal input length.`;
+3. Preserve every id exactly and do not omit or merge items.`;
 
 function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -81,56 +81,71 @@ async function translatePhraseBatch(
 ): Promise<string[]> {
   const systemInstruction =
     targetLang === 'en' ? ENGLISH_LIST_INSTRUCTION : BENGALI_LIST_INSTRUCTION;
+  const payload = phrases.map((text, id) => ({ id, text }));
 
-  const attempts: Array<{ model: string; thinkingLevel: ThinkingLevel }> = [
-    { model: 'gemini-3.5-flash-lite', thinkingLevel: ThinkingLevel.MINIMAL },
-    { model: 'gemini-3.5-flash-lite', thinkingLevel: ThinkingLevel.MINIMAL },
-    { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW },
+  const attempts: Array<{ model: string; thinkingLevel?: ThinkingLevel; timeoutMs: number }> = [
+    { model: 'gemini-3.5-flash-lite', timeoutMs: 25000 },
+    { model: 'gemini-3.5-flash-lite', timeoutMs: 25000 },
+    { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW, timeoutMs: 35000 },
   ];
 
   let lastError: unknown;
 
   for (let i = 0; i < attempts.length; i++) {
-    const { model, thinkingLevel } = attempts[i];
+    const { model, thinkingLevel, timeoutMs } = attempts[i];
     try {
       const response = await withTimeout(
         ai.models.generateContent({
           model,
-          contents: JSON.stringify(phrases),
+          contents: JSON.stringify(payload),
           config: {
             systemInstruction,
-            thinkingConfig: { thinkingLevel },
+            ...(thinkingLevel ? { thinkingConfig: { thinkingLevel } } : {}),
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.ARRAY,
-              items: { type: Type.STRING },
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  id: { type: Type.INTEGER },
+                  text: { type: Type.STRING },
+                },
+                required: ['id', 'text'],
+              },
             },
           },
         }),
-        15000,
+        timeoutMs,
         model
       );
 
       const rawJson = (response.text ?? '').trim();
       const parsed = JSON.parse(rawJson);
-      if (
-        Array.isArray(parsed) &&
-        parsed.length === phrases.length &&
-        parsed.every((item) => typeof item === 'string')
-      ) {
-        return parsed.map((s) => s.trim() || '');
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const byId = new Map<number, string>();
+        for (const item of parsed) {
+          if (item && typeof item.id === 'number' && typeof item.text === 'string') {
+            byId.set(item.id, item.text.trim());
+          }
+        }
+        if (byId.size > 0) {
+          return phrases.map((orig, idx) => {
+            const converted = byId.get(idx);
+            return converted && converted.length > 0 ? converted : orig;
+          });
+        }
       }
 
-      throw new Error(`Mismatched translation array length (${Array.isArray(parsed) ? parsed.length : 'non-array'} vs ${phrases.length})`);
+      throw new Error('Empty or invalid translation payload');
     } catch (err) {
       lastError = err;
-      if (!isRetryableError(err) && i === attempts.length - 1) {
-        throw err;
-      }
       const status = typeof (err as { status?: unknown })?.status === 'number'
         ? (err as { status: number }).status
         : undefined;
       if (status === 400 || status === 403 || /API_KEY_INVALID|PERMISSION_DENIED/i.test(String(err))) {
+        throw err;
+      }
+      if (!isRetryableError(err) && i === attempts.length - 1) {
         throw err;
       }
       if (i < attempts.length - 1) {
@@ -189,7 +204,7 @@ async function convertScheduleTextPreservingSyntax(
     return rawText;
   }
 
-  const chunkSize = 40;
+  const chunkSize = 20;
   const translationMap = new Map<string, string>();
 
   for (let start = 0; start < uniquePhrases.length; start += chunkSize) {
