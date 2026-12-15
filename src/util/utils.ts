@@ -260,18 +260,53 @@ export namespace Utils {
 
       if (matches.length === 0) return "";
 
+      const formatTransition = (rawGap: string, op: '+' | '-', betweenGroups: boolean): string => {
+        const cleanGap = rawGap.replace(/\uE000\d+\uE001/g, '').replace(/\r\n/g, '\n');
+        const nlTotal = (cleanGap.match(/\n/g) || []).length;
+
+        if (nlTotal === 0) {
+          return betweenGroups ? (op === '-' ? ' - ' : ' + ') : op;
+        }
+
+        const opMatch = cleanGap.match(/[+-]/);
+        if (!opMatch || opMatch.index === undefined) {
+          const newlines = '\n'.repeat(nlTotal);
+          return betweenGroups ? newlines : `${newlines}${op}`;
+        }
+
+        const opChar = opMatch[0];
+        const nlBefore = (cleanGap.slice(0, opMatch.index).match(/\n/g) || []).length;
+        const nlAfter = (cleanGap.slice(opMatch.index + 1).match(/\n/g) || []).length;
+
+        if (betweenGroups) {
+          const beforeStr = nlBefore > 0 ? '\n'.repeat(nlBefore) : ' ';
+          const afterStr = nlAfter > 0 ? '\n'.repeat(nlAfter) : ' ';
+          return `${beforeStr}${opChar}${afterStr}`;
+        }
+
+        return `${'\n'.repeat(nlBefore)}${opChar}${'\n'.repeat(nlAfter)}`;
+      };
+
       interface ParsedMatch {
         operator: string;
         op: '+' | '-';
         prefix: string;
         mins: number;
         trailingTag: string;
+        gapBefore: string;
       }
 
       const parsedMatches: ParsedMatch[] = matches.map((match, idx) => {
         const operator = match[1].trim();
         const op: '+' | '-' = operator === '-' ? '-' : '+';
         let rawPrefix = match[2] || '';
+
+        const matchStart = match.index ?? 0;
+        const matchEnd = matchStart + match[0].length;
+        const prevEnd = idx === 0 ? 0 : (matches[idx - 1].index ?? 0) + matches[idx - 1][0].length;
+        const leadingOpWsMatch = match[0].match(/^[+-]?\s*/);
+        const leadingOpWsLen = leadingOpWsMatch ? leadingOpWsMatch[0].length : 0;
+        const gapBefore = idx === 0 ? '' : maskedInput.slice(prevEnd, matchStart + leadingOpWsLen);
 
         // If backtick tokens immediately followed the previous ')' without +/-/newline,
         // move leading backtick tokens from this match's prefix to the previous match's trailingTag.
@@ -287,8 +322,6 @@ export namespace Utils {
         const stopRaw = match[4] || match[6] || '';
         const mins = Math.round((calculateSingleIntervalMinutes(startRaw, stopRaw) + Number.EPSILON) * 100) / 100;
 
-        const matchStart = match.index ?? 0;
-        const matchEnd = matchStart + match[0].length;
         const nextStart = idx + 1 < matches.length ? (matches[idx + 1].index ?? maskedInput.length) : maskedInput.length;
         const gap = maskedInput.slice(matchEnd, nextStart);
         const trailingTag = extractTokens(gap);
@@ -299,7 +332,7 @@ export namespace Utils {
           prefix,
           mins,
           trailingTag,
-          // Store temporarily so we can attach stolenLeadingTokens to the previous item
+          gapBefore,
           _stolenForPrev: stolenLeadingTokens,
         } as ParsedMatch & { _stolenForPrev: string };
       }) as (ParsedMatch & { _stolenForPrev?: string })[];
@@ -317,11 +350,13 @@ export namespace Utils {
         op: '+' | '-';
         mins: number;
         tag: string;
+        gapBefore: string;
       }
 
       interface SessionGroup {
         groupOp: '' | '+' | '-';
         prefix: string;
+        gapBefore: string;
         terms: SessionTerm[];
       }
 
@@ -332,17 +367,19 @@ export namespace Utils {
           groups.push({
             groupOp: groups.length === 0 ? (item.operator === '-' ? '-' : '') : item.op,
             prefix: item.prefix,
-            terms: [{ op: '+', mins: item.mins, tag: item.trailingTag }],
+            gapBefore: item.gapBefore,
+            terms: [{ op: '+', mins: item.mins, tag: item.trailingTag, gapBefore: '' }],
           });
         } else {
           const activeGroup = groups[groups.length - 1];
           if (activeGroup && activeGroup.groupOp !== '-') {
-            activeGroup.terms.push({ op: item.op, mins: item.mins, tag: item.trailingTag });
+            activeGroup.terms.push({ op: item.op, mins: item.mins, tag: item.trailingTag, gapBefore: item.gapBefore });
           } else {
             groups.push({
               groupOp: groups.length === 0 ? (item.operator === '-' ? '-' : '') : item.op,
               prefix: '',
-              terms: [{ op: '+', mins: item.mins, tag: item.trailingTag }],
+              gapBefore: item.gapBefore,
+              terms: [{ op: '+', mins: item.mins, tag: item.trailingTag, gapBefore: '' }],
             });
           }
         }
@@ -355,7 +392,9 @@ export namespace Utils {
         const inner = group.terms
           .map((t, tIdx) => {
             const termTag = tIdx < lastIndex && t.tag ? t.tag : '';
-            return tIdx === 0 ? `${t.mins}M${termTag}` : `${t.op}${t.mins}M${termTag}`;
+            if (tIdx === 0) return `${t.mins}M${termTag}`;
+            const termSep = formatTransition(t.gapBefore, t.op, false);
+            return `${termSep}${t.mins}M${termTag}`;
           })
           .join('');
 
@@ -373,14 +412,28 @@ export namespace Utils {
         if (idx === 0) {
           return group.groupOp === '-' ? `-${block}` : block;
         }
-        return `${group.groupOp === '-' ? ' - ' : ' + '}${block}`;
+        const sep = formatTransition(group.gapBefore, group.groupOp === '-' ? '-' : '+', true);
+        return `${sep}${block}`;
       });
 
       let result = formattedGroups.join('');
 
-      const extraMinutes = extractExtraMinutes(cleanInput, regex);
-      for (const item of extraMinutes) {
-        result += ` ${item.op} ${item.val}M`;
+      // Append any standalone numeric minute adjustments outside time blocks while preserving newlines
+      const banglaDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+      let remainderEn = cleanInput.replace(regex, (_m, op) => (op ? ` ${op} # ` : ' # '));
+      for (let i = 0; i < 10; i++) {
+        remainderEn = remainderEn.split(banglaDigits[i]).join(String(i));
+      }
+      const sanitizedExtra = remainderEn.replace(/[^0-9.+\-#\s\r\n]/g, '');
+      const extraTokenRegex = /([\s\r\n]*[+-]?[\s\r\n]*)(#|\d+(?:\.\d+)?)/g;
+      for (const eMatch of sanitizedExtra.matchAll(extraTokenRegex)) {
+        const tokenVal = eMatch[2];
+        if (tokenVal === '#') continue;
+        const num = parseFloat(tokenVal);
+        if (isNaN(num)) continue;
+        const rawGap = eMatch[1] || '';
+        const op: '+' | '-' = rawGap.includes('-') ? '-' : '+';
+        result += `${formatTransition(rawGap, op, true)}${num}M`;
       }
 
       return result;

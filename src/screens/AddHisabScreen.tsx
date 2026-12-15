@@ -22,7 +22,9 @@ import {
   ChevronUp,
   ChevronLeft,
   ChevronRight,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Languages,
+  Loader2
 } from 'lucide-react';
 import { VehicleHisab, HisabTypeOption, GroupByMode } from '../types';
 import { Utils } from '../util/utils';
@@ -394,6 +396,8 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
 
     setHasNavigatedItem(true);
     setSubmitError(null);
+    stmLangPairRef.current = { enText: null, bnText: null };
+    setBanglaConvertError(null);
   };
 
   const currentEditListIndex = useMemo(() => {
@@ -470,6 +474,8 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
     setSpendStm(snap.spendStm);
     setCashoutStm(snap.cashoutStm);
     setSubmitError(null);
+    stmLangPairRef.current = { enText: null, bnText: null };
+    setBanglaConvertError(null);
   };
 
   const navigateToCustomerHistoryIndex = (targetIdx: number) => {
@@ -767,6 +773,110 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
   const { qty, amount, bill, paid, due, unit, details } = calculation;
   const currentTypeKey = selectedOption.key;
   const hasJoinEndDate = useMemo(() => currentTypeKey !== 'hour' && Utils.hasJoinEndDateBlocks(stm), [stm, currentTypeKey]);
+  const stmGutterRef = useRef<HTMLDivElement>(null);
+  const stmLineCount = useMemo(() => Math.max(1, stm.split('\n').length), [stm]);
+
+  const [isConvertingBangla, setIsConvertingBangla] = useState(false);
+  const stmLangPairRef = useRef<{ enText: string | null; bnText: string | null }>({
+    enText: null,
+    bnText: null,
+  });
+  const [banglaConvertError, setBanglaConvertError] = useState<string | null>(null);
+
+  const stripTimeSyntaxForLangDetect = (text: string) =>
+    text
+      .replace(
+        /\(\s*\d{1,2}:\d{2}\s*(?:am|pm)?\s*(?::?\s*(?:to|till|until|stop|-)\s*:?)\s*\d{1,2}:\d{2}\s*(?:am|pm)?\s*\)/gi,
+        ' '
+      )
+      .replace(
+        /\bstart\s*\d{1,2}:\d{2}\s*(?:am|pm)?\s*\bstop\s*\d{1,2}:\d{2}\s*(?:am|pm)?/gi,
+        ' '
+      )
+      .replace(/\b\d+(?:\.\d+)?[MH]\b/g, ' ');
+
+  const currentStmLang = useMemo<'bn' | 'en'>(() => {
+    if (stmLangPairRef.current.bnText && stm === stmLangPairRef.current.bnText) {
+      return 'bn';
+    }
+    if (stmLangPairRef.current.enText && stm === stmLangPairRef.current.enText) {
+      return 'en';
+    }
+    const stripped = stripTimeSyntaxForLangDetect(stm);
+    const bnCount = (stripped.match(/[\u0980-\u09FF]/g) || []).length;
+    const enCount = (stripped.match(/[A-Za-z]/g) || []).length;
+    if (enCount > 0) return 'en';
+    return bnCount > 0 ? 'bn' : 'en';
+  }, [stm]);
+
+  const handleToggleStmLanguage = async () => {
+    if (isConvertingBangla || !stm.trim()) return;
+    const targetLang: 'bn' | 'en' = currentStmLang === 'bn' ? 'en' : 'bn';
+    const currentText = stm;
+    setBanglaConvertError(null);
+
+    if (
+      targetLang === 'en' &&
+      stmLangPairRef.current.enText &&
+      currentText === stmLangPairRef.current.bnText
+    ) {
+      setStm(stmLangPairRef.current.enText);
+      return;
+    }
+    if (
+      targetLang === 'bn' &&
+      stmLangPairRef.current.bnText &&
+      currentText === stmLangPairRef.current.enText
+    ) {
+      setStm(stmLangPairRef.current.bnText);
+      return;
+    }
+
+    setIsConvertingBangla(true);
+
+    try {
+      const response = await fetch('/api/convert-bengali', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: currentText, targetLang }),
+      });
+
+      const data = await response.json().catch(() => null);
+      if (!response.ok || typeof data?.convertedText !== 'string') {
+        throw new Error(
+          data?.error || 'ভাষা রূপান্তর করা যায়নি। আবার চেষ্টা করুন।'
+        );
+      }
+
+      const converted: string = data.convertedText;
+      const isPureEn = (t: string) =>
+        !/[\u0980-\u09FF]/.test(stripTimeSyntaxForLangDetect(t));
+      const isPureBn = (t: string) =>
+        !/[A-Za-z]/.test(stripTimeSyntaxForLangDetect(t));
+
+      if (targetLang === 'bn') {
+        stmLangPairRef.current = {
+          enText: isPureEn(currentText) ? currentText : null,
+          bnText: isPureBn(converted) ? converted : converted,
+        };
+      } else {
+        stmLangPairRef.current = {
+          enText: isPureEn(converted) ? converted : converted,
+          bnText: isPureBn(currentText) ? currentText : null,
+        };
+      }
+
+      setStm(converted);
+    } catch (err) {
+      setBanglaConvertError(
+        err instanceof Error
+          ? err.message
+          : 'ভাষা রূপান্তর করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।'
+      );
+    } finally {
+      setIsConvertingBangla(false);
+    }
+  };
 
   // Read-only calculated values for spend, profit, cashout, credit
   const spend = useMemo(() => {
@@ -1601,28 +1711,113 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
 
           {/* STM / Duration / Qty input */}
           <div className="space-y-1">
-            <label className="text-xs font-medium text-slate-600">{stmLabel}</label>
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-medium text-slate-600">{stmLabel}</label>
+              {currentTypeKey === 'hour' && (
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={currentStmLang === 'bn'}
+                  onClick={handleToggleStmLanguage}
+                  disabled={isConvertingBangla || !stm.trim()}
+                  className={`inline-flex items-center justify-center w-7 h-7 rounded-lg border transition-colors disabled:opacity-45 disabled:cursor-not-allowed shrink-0 ${
+                    currentStmLang === 'bn'
+                      ? 'bg-[#00796B] text-white border-[#00796B] hover:bg-[#00695C]'
+                      : 'bg-teal-50 text-[#00796B] border-teal-200 hover:bg-teal-100 active:bg-teal-200'
+                  }`}
+                  title={
+                    currentStmLang === 'bn'
+                      ? 'সংখ্যা বাদে টেক্সট ইংরেজিতে পরিবর্তন করুন'
+                      : 'সংখ্যা বাদে টেক্সট বাংলায় পরিবর্তন করুন'
+                  }
+                  aria-label="বাংলা ও ইংরেজি ভাষা পরিবর্তন করুন"
+                >
+                  {isConvertingBangla ? (
+                    <Loader2 size={14} className="animate-spin" />
+                  ) : (
+                    <Languages size={14} />
+                  )}
+                </button>
+              )}
+            </div>
 
-            <textarea
-              id="input-main-stm"
-              rows={3}
-              value={stm}
-              onChange={(e) => setStm(e.target.value)}
-              placeholder={
-                currentTypeKey === 'hour'
-                  ? '(10:00am to 01:00pm)'
-                  : currentTypeKey === 'bigha'
-                  ? '10+15'
-                  : currentTypeKey === 'monthly' || currentTypeKey === 'driver hisab'
-                  ? 'Gg(2023-05-23 to 2025-05-23)+Gg(...)'
-                  : '1+2+1'
-              }
-              className={`w-full bg-[#F8FAFC] border rounded-xl px-3 py-2.5 text-sm text-slate-800 focus:outline-none transition-colors resize-y min-h-[72px] ${
-                calculation.errorMessage
-                  ? 'border-red-400 focus:border-red-500 bg-red-50/40 text-red-900'
-                  : 'border-slate-300 focus:border-[#00796B]'
-              }`}
-            />
+            {currentTypeKey === 'hour' && banglaConvertError && (
+              <div className="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-xs text-amber-800 font-medium flex items-center space-x-1.5">
+                <AlertCircle size={14} className="text-amber-600 shrink-0" />
+                <span>{banglaConvertError}</span>
+              </div>
+            )}
+
+            {currentTypeKey === 'hour' ? (
+              <div
+                className={`w-full flex items-stretch bg-[#F8FAFC] border rounded-xl overflow-hidden transition-colors ${
+                  calculation.errorMessage
+                    ? 'border-red-400 focus-within:border-red-500 bg-red-50/40'
+                    : 'border-slate-300 focus-within:border-[#00796B]'
+                }`}
+              >
+                <div
+                  ref={stmGutterRef}
+                  aria-hidden="true"
+                  className="shrink-0 select-none bg-slate-100/90 border-r border-slate-200 text-slate-400 font-mono text-right overflow-hidden px-1.5"
+                  style={{ fontSize: '13px', lineHeight: '22px', paddingTop: '10px', fontVariantNumeric: 'tabular-nums' }}
+                >
+                  <div style={{ paddingBottom: '26px' }}>
+                    {Array.from({ length: stmLineCount }, (_, idx) => (
+                      <div key={idx + 1} style={{ height: '22px', lineHeight: '22px' }}>
+                        {idx + 1}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <textarea
+                  id="input-main-stm"
+                  rows={Math.min(8, Math.max(3, stmLineCount))}
+                  wrap="off"
+                  value={stm}
+                  onChange={(e) => {
+                    setStm(e.target.value);
+                    if (banglaConvertError) setBanglaConvertError(null);
+                  }}
+                  onScroll={(e) => {
+                    if (stmGutterRef.current) {
+                      stmGutterRef.current.scrollTop = e.currentTarget.scrollTop;
+                    }
+                  }}
+                  placeholder="(10:00am to 01:00pm)"
+                  style={{
+                    whiteSpace: 'pre',
+                    overflowWrap: 'normal',
+                    fontSize: '14px',
+                    lineHeight: '22px',
+                    paddingTop: '10px',
+                    paddingBottom: '10px'
+                  }}
+                  className={`flex-1 min-w-0 bg-transparent border-0 pl-2.5 pr-3 focus:outline-none resize-y min-h-[72px] whitespace-pre overflow-auto ${
+                    calculation.errorMessage ? 'text-red-900' : 'text-slate-800'
+                  }`}
+                />
+              </div>
+            ) : (
+              <textarea
+                id="input-main-stm"
+                rows={3}
+                value={stm}
+                onChange={(e) => setStm(e.target.value)}
+                placeholder={
+                  currentTypeKey === 'bigha'
+                    ? '10+15'
+                    : currentTypeKey === 'monthly' || currentTypeKey === 'driver hisab'
+                    ? 'Gg(2023-05-23 to 2025-05-23)+Gg(...)'
+                    : '1+2+1'
+                }
+                className={`w-full bg-[#F8FAFC] border rounded-xl px-3 py-2.5 text-sm text-slate-800 focus:outline-none transition-colors resize-y min-h-[72px] ${
+                  calculation.errorMessage
+                    ? 'border-red-400 focus:border-red-500 bg-red-50/40 text-red-900'
+                    : 'border-slate-300 focus:border-[#00796B]'
+                }`}
+              />
+            )}
           </div>
 
           {/* Red Warning Banner if error */}
@@ -1640,9 +1835,20 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
                 {currentTypeKey === 'hour' ? <Clock size={14} /> : <Calendar size={14} />}
                 <span>মেয়াদের বিস্তারিত (Details)</span>
               </div>
-              <div className="text-xs font-extrabold text-[#00695C] whitespace-pre-line break-words [overflow-wrap:anywhere] leading-relaxed">
-                {details}
-              </div>
+              {currentTypeKey === 'hour' ? (
+                <div
+                  className="text-xs font-extrabold text-[#00695C] whitespace-pre overflow-x-auto leading-relaxed pb-1"
+                  style={{ whiteSpace: 'pre', overflowWrap: 'normal' }}
+                >
+                  {details.split('\n').map((line, idx) => (
+                    <div key={idx}>{`${idx + 1}. ${line}`}</div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-xs font-extrabold text-[#00695C] whitespace-pre-line break-words [overflow-wrap:anywhere] leading-relaxed">
+                  {details}
+                </div>
+              )}
             </div>
           )}
 
