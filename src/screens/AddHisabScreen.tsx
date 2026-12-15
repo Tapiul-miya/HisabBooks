@@ -26,8 +26,10 @@ import {
   Languages,
   Loader2
 } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
 import { VehicleHisab, HisabTypeOption, GroupByMode } from '../types';
 import { Utils } from '../util/utils';
+import { convertScheduleTextOffline } from '../util/transliterate';
 import { HisabStorage } from '../data/storage';
 
 interface AddHisabScreenProps {
@@ -835,20 +837,49 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
     setIsConvertingBangla(true);
 
     try {
-      const response = await fetch('/api/convert-bengali', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: currentText, targetLang }),
-      });
+      let converted: string;
+      const isNativeAndroid = Capacitor.isNativePlatform();
+      const configuredApiBase = (
+        (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_API_BASE_URL || ''
+      )
+        .trim()
+        .replace(/\/+$/, '');
 
-      const data = await response.json().catch(() => null);
-      if (!response.ok || typeof data?.convertedText !== 'string') {
-        throw new Error(
-          data?.error || 'ভাষা রূপান্তর করা যায়নি। আবার চেষ্টা করুন।'
-        );
+      if (isNativeAndroid) {
+        let remoteConverted: string | null = null;
+        if (configuredApiBase) {
+          try {
+            const response = await fetch(`${configuredApiBase}/api/convert-bengali`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ text: currentText, targetLang }),
+            });
+            const data = await response.json().catch(() => null);
+            if (response.ok && typeof data?.convertedText === 'string') {
+              remoteConverted = data.convertedText;
+            }
+          } catch {
+            // Fall back to offline Android transliteration below when offline/unreachable
+          }
+        }
+
+        converted = remoteConverted ?? convertScheduleTextOffline(currentText, targetLang);
+      } else {
+        const response = await fetch('/api/convert-bengali', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: currentText, targetLang }),
+        });
+
+        const data = await response.json().catch(() => null);
+        if (!response.ok || typeof data?.convertedText !== 'string') {
+          throw new Error(
+            data?.error || 'ভাষা রূপান্তর করা যায়নি। আবার চেষ্টা করুন।'
+          );
+        }
+        converted = data.convertedText;
       }
 
-      const converted: string = data.convertedText;
       const isPureEn = (t: string) =>
         !/[\u0980-\u09FF]/.test(stripTimeSyntaxForLangDetect(t));
       const isPureBn = (t: string) =>

@@ -8,7 +8,10 @@
       "accounts.google.com",
       "*.google.com",
       "*.firebaseapp.com",
-      "*.googleapis.com"
+      "*.googleapis.com",
+      "*.run.app",
+      "inputtools.google.com",
+      "translate.googleapis.com"
     ]
   },
   "plugins": {
