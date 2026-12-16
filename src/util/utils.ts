@@ -1063,6 +1063,75 @@ export namespace Utils {
   }
 
   /**
+   * Calculates total idle/wasted minutes between the earliest start time and latest end time
+   * across all non-negative time slots (using the same AM/PM -> PM shift rule as sorting).
+   */
+  export function calculateScheduleIdleMinutes(input: string): {
+    hasSlots: boolean;
+    idleMinutes: number;
+    totalSpanMinutes: number;
+  } {
+    if (!input || !input.trim()) {
+      return { hasSlots: false, idleMinutes: 0, totalSpanMinutes: 0 };
+    }
+
+    const withoutBackticks = input.replace(/`[^`]*(`|$)/g, ' ');
+    const banglaDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+    let normalized = withoutBackticks;
+    for (let i = 0; i < 10; i++) {
+      normalized = normalized.split(banglaDigits[i]).join(String(i));
+    }
+
+    const regex = getTimeRangeRegex();
+    const intervals: Array<{ start: number; end: number }> = [];
+
+    for (const match of normalized.matchAll(regex)) {
+      const operator = (match[1] || '').trim();
+      if (operator === '-') continue;
+
+      const startRaw = match[3] || match[5] || match[8] || '';
+      const stopRaw = match[4] || match[6] || match[9] || '';
+      const startKey = parseShiftTimeKey(startRaw);
+      let endKey = parseShiftTimeKey(stopRaw);
+
+      if (!Number.isFinite(startKey) || !Number.isFinite(endKey)) continue;
+      if (endKey < startKey) {
+        endKey += 1440;
+      }
+
+      intervals.push({ start: startKey, end: endKey });
+    }
+
+    if (intervals.length === 0) {
+      return { hasSlots: false, idleMinutes: 0, totalSpanMinutes: 0 };
+    }
+
+    intervals.sort((a, b) => (a.start !== b.start ? a.start - b.start : a.end - b.end));
+
+    const firstStart = intervals[0].start;
+    let curEnd = intervals[0].end;
+    let maxEnd = curEnd;
+    let idleMinutes = 0;
+
+    for (let i = 1; i < intervals.length; i++) {
+      const next = intervals[i];
+      if (next.start <= curEnd) {
+        if (next.end > curEnd) curEnd = next.end;
+      } else {
+        idleMinutes += next.start - curEnd;
+        curEnd = next.end;
+      }
+      if (next.end > maxEnd) maxEnd = next.end;
+    }
+
+    return {
+      hasSlots: true,
+      idleMinutes: Math.max(0, Math.round(idleMinutes)),
+      totalSpanMinutes: Math.max(0, Math.round(maxEnd - firstStart)),
+    };
+  }
+
+  /**
    * Splits every time slot onto its own line formatted as "HH:MM to HH:MM — Name"
    * (inheriting the preceding name for consecutive nameless slots), and sorts all slots
    * chronologically within a 06:00 AM – 11:59 PM shift.

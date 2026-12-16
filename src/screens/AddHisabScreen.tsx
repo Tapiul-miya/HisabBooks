@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
 import {
   ArrowLeft,
   User,
@@ -26,7 +26,9 @@ import {
   ArrowUpDown,
   WifiOff,
   Globe,
-  Loader2
+  Loader2,
+  Search,
+  X
 } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { VehicleHisab, HisabTypeOption, GroupByMode } from '../types';
@@ -406,6 +408,8 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
     stmLangPairRef.current = { enText: null, bnText: null };
     stmSortRestoreRef.current = null;
     setIsStmSorted(false);
+    setStmSearchQuery('');
+    setFilteredLineIndices([]);
     setBanglaConvertError(null);
   };
 
@@ -486,6 +490,8 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
     stmLangPairRef.current = { enText: null, bnText: null };
     stmSortRestoreRef.current = null;
     setIsStmSorted(false);
+    setStmSearchQuery('');
+    setFilteredLineIndices([]);
     setBanglaConvertError(null);
   };
 
@@ -785,6 +791,7 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
   const currentTypeKey = selectedOption.key;
   const hasJoinEndDate = useMemo(() => currentTypeKey !== 'hour' && Utils.hasJoinEndDateBlocks(stm), [stm, currentTypeKey]);
   const stmGutterRef = useRef<HTMLDivElement>(null);
+  const stmTextareaRef = useRef<HTMLTextAreaElement>(null);
   const stmLineCount = useMemo(() => Math.max(1, stm.split('\n').length), [stm]);
 
   const [convertingLangMode, setConvertingLangMode] = useState<'offline' | 'online' | null>(null);
@@ -797,7 +804,84 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
     pair: { enText: string | null; bnText: string | null };
   } | null>(null);
   const [isStmSorted, setIsStmSorted] = useState(false);
+  const [stmSearchQuery, setStmSearchQuery] = useState('');
+  const [filteredLineIndices, setFilteredLineIndices] = useState<number[]>([]);
   const [banglaConvertError, setBanglaConvertError] = useState<string | null>(null);
+
+  const computeMatchingLineIndices = (text: string, queryRaw: string): number[] => {
+    const query = queryRaw.trim().toLowerCase();
+    if (!query) return [];
+    const lines = text.split('\n');
+    const indices: number[] = [];
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].trim().length > 0 && lines[i].toLowerCase().includes(query)) {
+        indices.push(i);
+      }
+    }
+    return indices;
+  };
+
+  const isStmFiltered = currentTypeKey === 'hour' && stmSearchQuery.trim().length > 0;
+
+  const filteredStmEntries = useMemo(() => {
+    if (!isStmFiltered) return null;
+    const lines = stm.split('\n');
+    return filteredLineIndices
+      .filter((idx) => idx >= 0 && idx < lines.length)
+      .map((idx) => ({ lineNumber: idx + 1, text: lines[idx] }));
+  }, [isStmFiltered, filteredLineIndices, stm]);
+
+  const displayedStmValue = useMemo(() => {
+    if (!isStmFiltered || !filteredStmEntries) return stm;
+    return filteredStmEntries.map((entry) => entry.text).join('\n');
+  }, [isStmFiltered, filteredStmEntries, stm]);
+
+  const displayedGutterNumbers = useMemo(() => {
+    if (!isStmFiltered || !filteredStmEntries) {
+      return Array.from({ length: stmLineCount }, (_, idx) => idx + 1);
+    }
+    return filteredStmEntries.length > 0
+      ? filteredStmEntries.map((entry) => entry.lineNumber)
+      : [1];
+  }, [isStmFiltered, filteredStmEntries, stmLineCount]);
+
+  const displayedDetails = useMemo(() => {
+    if (!isStmFiltered) return details;
+    if (!displayedStmValue.trim()) return '';
+    return Utils.parseStartStopDetails(displayedStmValue);
+  }, [isStmFiltered, displayedStmValue, details]);
+
+  const filteredStmMinutes = useMemo(() => {
+    if (!isStmFiltered || !displayedStmValue.trim()) return 0;
+    return Utils.calculateMinutesFromStartStop(displayedStmValue);
+  }, [isStmFiltered, displayedStmValue]);
+
+  useLayoutEffect(() => {
+    const el = stmTextareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    const minH = currentTypeKey === 'hour' ? 68 : 72;
+    const hasHorizontalOverflow = el.scrollWidth > el.clientWidth;
+    const extraClearance = currentTypeKey === 'hour' && hasHorizontalOverflow ? 14 : 0;
+    el.style.height = `${Math.max(minH, el.scrollHeight + extraClearance)}px`;
+  }, [displayedStmValue, currentTypeKey, isStmSorted, isStmFiltered]);
+
+  const sortedIdleSummary = useMemo(() => {
+    if (currentTypeKey !== 'hour' || !isStmSorted) return null;
+    const { hasSlots, idleMinutes } = Utils.calculateScheduleIdleMinutes(stm);
+    if (!hasSlots) return null;
+    const hours = Math.floor(idleMinutes / 60);
+    const mins = idleMinutes % 60;
+    const toBnDigits = (n: number) =>
+      String(n).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)]);
+    const bnDuration =
+      hours > 0 && mins > 0
+        ? `${toBnDigits(hours)} ঘণ্টা ${toBnDigits(mins)} মিনিট`
+        : hours > 0
+        ? `${toBnDigits(hours)} ঘণ্টা`
+        : `${toBnDigits(mins)} মিনিট`;
+    return `${bnDuration} (${Utils.minuteToHour(idleMinutes)})`;
+  }, [currentTypeKey, isStmSorted, stm]);
 
   const stripTimeSyntaxForLangDetect = (text: string) =>
     text
@@ -833,10 +917,14 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
     if (convertingLangMode !== null || !stm.trim()) return;
 
     if (isStmSorted && stmSortRestoreRef.current) {
-      setStm(stmSortRestoreRef.current.text);
+      const restored = stmSortRestoreRef.current.text;
+      setStm(restored);
       stmLangPairRef.current = { ...stmSortRestoreRef.current.pair };
       stmSortRestoreRef.current = null;
       setIsStmSorted(false);
+      if (stmSearchQuery.trim()) {
+        setFilteredLineIndices(computeMatchingLineIndices(restored, stmSearchQuery));
+      }
       setBanglaConvertError(null);
       return;
     }
@@ -855,8 +943,94 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
       }
       setStm(sorted);
     }
+    if (stmSearchQuery.trim()) {
+      setFilteredLineIndices(computeMatchingLineIndices(sorted, stmSearchQuery));
+    }
     setIsStmSorted(true);
     setBanglaConvertError(null);
+  };
+
+  const handleFilteredStmChange = (newFilteredText: string) => {
+    const fullLines = stm.split('\n');
+    const prevIndices = filteredLineIndices.filter((idx) => idx >= 0 && idx < fullLines.length);
+    const prevDisplayed = prevIndices.map((idx) => fullLines[idx]);
+    const nextDisplayed = newFilteredText.split('\n');
+
+    if (prevIndices.length === 0) return;
+
+    if (nextDisplayed.length === prevDisplayed.length) {
+      const updatedFull = [...fullLines];
+      prevIndices.forEach((origIdx, i) => {
+        updatedFull[origIdx] = nextDisplayed[i];
+      });
+      setStm(updatedFull.join('\n'));
+      return;
+    }
+
+    let prefix = 0;
+    while (
+      prefix < prevDisplayed.length &&
+      prefix < nextDisplayed.length &&
+      prevDisplayed[prefix] === nextDisplayed[prefix]
+    ) {
+      prefix++;
+    }
+
+    let suffix = 0;
+    while (
+      suffix < prevDisplayed.length - prefix &&
+      suffix < nextDisplayed.length - prefix &&
+      prevDisplayed[prevDisplayed.length - 1 - suffix] ===
+        nextDisplayed[nextDisplayed.length - 1 - suffix]
+    ) {
+      suffix++;
+    }
+
+    const removedIndices = prevIndices.slice(prefix, prevIndices.length - suffix);
+    const insertedLines = nextDisplayed.slice(prefix, nextDisplayed.length - suffix);
+
+    let insertAt: number;
+    if (removedIndices.length > 0) {
+      insertAt = removedIndices[0];
+    } else if (prefix > 0) {
+      insertAt = prevIndices[prefix - 1] + 1;
+    } else {
+      insertAt = prevIndices[0];
+    }
+
+    const removedSet = new Set(removedIndices);
+    const updatedFull: string[] = [];
+    const oldToNewIdx = new Map<number, number>();
+    let insertedDone = false;
+    let newInsertedStart = -1;
+
+    for (let i = 0; i <= fullLines.length; i++) {
+      if (!insertedDone && i === insertAt) {
+        newInsertedStart = updatedFull.length;
+        updatedFull.push(...insertedLines);
+        insertedDone = true;
+      }
+      if (i < fullLines.length && !removedSet.has(i)) {
+        oldToNewIdx.set(i, updatedFull.length);
+        updatedFull.push(fullLines[i]);
+      }
+    }
+
+    const nextIndices: number[] = [];
+    for (let i = 0; i < prefix; i++) {
+      const mapped = oldToNewIdx.get(prevIndices[i]);
+      if (mapped !== undefined) nextIndices.push(mapped);
+    }
+    for (let k = 0; k < insertedLines.length; k++) {
+      nextIndices.push(newInsertedStart + k);
+    }
+    for (let i = prevIndices.length - suffix; i < prevIndices.length; i++) {
+      const mapped = oldToNewIdx.get(prevIndices[i]);
+      if (mapped !== undefined) nextIndices.push(mapped);
+    }
+
+    setStm(updatedFull.join('\n'));
+    setFilteredLineIndices(nextIndices);
   };
 
   const handleToggleStmLanguage = async (mode: 'offline' | 'online') => {
@@ -1073,7 +1247,7 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
   const handleSaveSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (isViewingNonCurrentData || isStmSorted) {
+    if (isViewingNonCurrentData || isStmSorted || isStmFiltered) {
       return;
     }
 
@@ -1180,9 +1354,15 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
                   if (opt) {
                     setSelectedOption(opt);
                     setTypeFilterKey(opt.key);
-                    if (opt.key !== 'hour' && stmSortRestoreRef.current) {
-                      stmSortRestoreRef.current = null;
-                      setIsStmSorted(false);
+                    if (opt.key !== 'hour') {
+                      if (stmSortRestoreRef.current) {
+                        stmSortRestoreRef.current = null;
+                        setIsStmSorted(false);
+                      }
+                      if (stmSearchQuery) {
+                        setStmSearchQuery('');
+                        setFilteredLineIndices([]);
+                      }
                     }
                   }
                 }}
@@ -1854,6 +2034,43 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
               )}
             </div>
 
+            {currentTypeKey === 'hour' && (
+              <div className="relative flex items-center pt-0.5">
+                <Search size={15} className="absolute left-3 text-slate-400 pointer-events-none" />
+                <input
+                  type="text"
+                  value={stmSearchQuery}
+                  onChange={(e) => {
+                    const nextQ = e.target.value;
+                    setStmSearchQuery(nextQ);
+                    setFilteredLineIndices(computeMatchingLineIndices(stm, nextQ));
+                  }}
+                  placeholder="নাম খুঁজুন..."
+                  aria-label="নাম খুঁজুন"
+                  className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-16 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#00796B] focus:ring-1 focus:ring-[#00796B] transition-colors"
+                />
+                {isStmFiltered && (
+                  <div className="absolute right-2 flex items-center gap-1">
+                    <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-md bg-teal-50 text-[#00796B] border border-teal-200">
+                      {filteredStmEntries?.length || 0}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStmSearchQuery('');
+                        setFilteredLineIndices([]);
+                      }}
+                      className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-md transition-colors"
+                      title="সার্চ মুছুন"
+                      aria-label="সার্চ মুছুন"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
             {currentTypeKey === 'hour' && banglaConvertError && (
               <div className="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-xs text-amber-800 font-medium flex items-center space-x-1.5">
                 <AlertCircle size={14} className="text-amber-600 shrink-0" />
@@ -1862,9 +2079,16 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
             )}
 
             {currentTypeKey === 'hour' && isStmSorted && (
-              <div className="bg-sky-50 border border-sky-200 rounded-xl px-3 py-1.5 text-[11px] text-sky-800 font-medium flex items-center space-x-1.5">
-                <Lock size={12} className="text-sky-600 shrink-0" />
-                <span>সাজানো অবস্থায় এডিট বা সেভ করা যাবে না — আবার Sort বাটনে ক্লিক করে আগের অবস্থায় ফিরুন।</span>
+              <div className="bg-sky-50 border border-sky-200 rounded-xl px-3 py-1.5 text-[11px] text-sky-800 font-medium flex items-start space-x-1.5 leading-relaxed">
+                <Lock size={12} className="text-sky-600 shrink-0 mt-0.5" />
+                <span>
+                  সাজানো অবস্থায় এডিট বা সেভ করা যাবে না — আবার Sort বাটনে ক্লিক করে আগের অবস্থায় ফিরুন।
+                  {sortedIdleSummary && (
+                    <span className="font-bold text-sky-900">
+                      {` শুরু থেকে শেষ পর্যন্ত মাঝখানে মোট সময় নষ্ট হয়েছে: ${sortedIdleSummary}`}
+                    </span>
+                  )}
+                </span>
               </div>
             )}
 
@@ -1873,6 +2097,8 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
                 className={`w-full flex items-stretch border rounded-xl overflow-hidden transition-colors ${
                   isStmSorted
                     ? 'bg-slate-100/80 border-sky-300'
+                    : isStmFiltered
+                    ? 'bg-white border-[#00796B] focus-within:ring-1 focus-within:ring-[#00796B]'
                     : calculation.errorMessage
                     ? 'bg-red-50/40 border-red-400 focus-within:border-red-500'
                     : 'bg-[#F8FAFC] border-slate-300 focus-within:border-[#00796B]'
@@ -1885,25 +2111,30 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
                   style={{ fontSize: '13px', lineHeight: '22px', paddingTop: '10px', fontVariantNumeric: 'tabular-nums' }}
                 >
                   <div style={{ paddingBottom: '26px' }}>
-                    {Array.from({ length: stmLineCount }, (_, idx) => (
-                      <div key={idx + 1} style={{ height: '22px', lineHeight: '22px' }}>
-                        {idx + 1}
+                    {displayedGutterNumbers.map((lineNum, idx) => (
+                      <div key={`${lineNum}-${idx}`} style={{ height: '22px', lineHeight: '22px' }}>
+                        {lineNum}
                       </div>
                     ))}
                   </div>
                 </div>
                 <textarea
+                  ref={stmTextareaRef}
                   id="input-main-stm"
-                  rows={Math.min(8, Math.max(3, stmLineCount))}
+                  rows={1}
                   wrap="off"
-                  readOnly={isStmSorted}
-                  value={stm}
+                  readOnly={isStmSorted || (isStmFiltered && (filteredStmEntries?.length ?? 0) === 0)}
+                  value={displayedStmValue}
                   onChange={(e) => {
                     if (isStmSorted) return;
-                    setStm(e.target.value);
-                    if (stmSortRestoreRef.current) {
-                      stmSortRestoreRef.current = null;
-                      setIsStmSorted(false);
+                    if (isStmFiltered) {
+                      handleFilteredStmChange(e.target.value);
+                    } else {
+                      setStm(e.target.value);
+                      if (stmSortRestoreRef.current) {
+                        stmSortRestoreRef.current = null;
+                        setIsStmSorted(false);
+                      }
                     }
                     if (banglaConvertError) setBanglaConvertError(null);
                   }}
@@ -1912,7 +2143,9 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
                       stmGutterRef.current.scrollTop = e.currentTarget.scrollTop;
                     }
                   }}
-                  placeholder="(10:00am to 01:00pm)"
+                  placeholder={
+                    isStmFiltered ? 'এই নামে কোনো সময়সূচী পাওয়া যায়নি' : '(10:00am to 01:00pm)'
+                  }
                   style={{
                     whiteSpace: 'pre',
                     overflowWrap: 'normal',
@@ -1921,7 +2154,7 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
                     paddingTop: '10px',
                     paddingBottom: '10px'
                   }}
-                  className={`flex-1 min-w-0 bg-transparent border-0 pl-2.5 pr-3 focus:outline-none resize-y min-h-[72px] whitespace-pre overflow-auto ${
+                  className={`flex-1 min-w-0 bg-transparent border-0 pl-2.5 pr-3 focus:outline-none resize-none min-h-[68px] whitespace-pre overflow-x-auto overflow-y-hidden ${
                     isStmSorted
                       ? 'text-slate-600 cursor-not-allowed'
                       : calculation.errorMessage
@@ -1932,8 +2165,9 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
               </div>
             ) : (
               <textarea
+                ref={stmTextareaRef}
                 id="input-main-stm"
-                rows={3}
+                rows={2}
                 value={stm}
                 onChange={(e) => setStm(e.target.value)}
                 placeholder={
@@ -1943,7 +2177,7 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
                     ? 'Gg(2023-05-23 to 2025-05-23)+Gg(...)'
                     : '1+2+1'
                 }
-                className={`w-full bg-[#F8FAFC] border rounded-xl px-3 py-2.5 text-sm text-slate-800 focus:outline-none transition-colors resize-y min-h-[72px] ${
+                className={`w-full bg-[#F8FAFC] border rounded-xl px-3 py-2.5 text-sm text-slate-800 focus:outline-none transition-colors resize-none overflow-hidden min-h-[72px] ${
                   calculation.errorMessage
                     ? 'border-red-400 focus:border-red-500 bg-red-50/40 text-red-900'
                     : 'border-slate-300 focus:border-[#00796B]'
@@ -1961,24 +2195,31 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
           )}
 
           {/* Session Breakdown for Hour or Join/End Date type */}
-          {(currentTypeKey === 'hour' || hasJoinEndDate) && details && (
+          {(currentTypeKey === 'hour' || hasJoinEndDate) && displayedDetails && (
             <div className="bg-teal-50/50 border border-[#00796B] rounded-xl p-3 relative mt-2">
-              <div className="flex items-center space-x-1.5 text-xs font-bold text-[#00796B] mb-1">
-                {currentTypeKey === 'hour' ? <Clock size={14} /> : <Calendar size={14} />}
-                <span>মেয়াদের বিস্তারিত (Details)</span>
+              <div className="flex items-center justify-between gap-2 text-xs font-bold text-[#00796B] mb-1">
+                <div className="flex items-center space-x-1.5">
+                  {currentTypeKey === 'hour' ? <Clock size={14} /> : <Calendar size={14} />}
+                  <span>মেয়াদের বিস্তারিত (Details)</span>
+                </div>
+                {isStmFiltered && (
+                  <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-white border border-teal-200 text-[#00695C]">
+                    {`${Math.round(filteredStmMinutes)}M (${Utils.minuteToHour(filteredStmMinutes)})`}
+                  </span>
+                )}
               </div>
               {currentTypeKey === 'hour' ? (
                 <div
                   className="text-xs font-extrabold text-[#00695C] whitespace-pre overflow-x-auto leading-relaxed pb-1"
                   style={{ whiteSpace: 'pre', overflowWrap: 'normal' }}
                 >
-                  {details.split('\n').map((line, idx) => (
+                  {displayedDetails.split('\n').map((line, idx) => (
                     <div key={idx}>{`${idx + 1}. ${line}`}</div>
                   ))}
                 </div>
               ) : (
                 <div className="text-xs font-extrabold text-[#00695C] whitespace-pre-line break-words [overflow-wrap:anywhere] leading-relaxed">
-                  {details}
+                  {displayedDetails}
                 </div>
               )}
             </div>
@@ -2222,9 +2463,9 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
         {/* Submit Button */}
         <button
           type="submit"
-          disabled={isViewingNonCurrentData || isStmSorted}
+          disabled={isViewingNonCurrentData || isStmSorted || isStmFiltered}
           className={`w-full font-bold py-3.5 px-4 rounded-xl shadow-lg transition-all flex items-center justify-center space-x-2 text-base ${
-            isViewingNonCurrentData || isStmSorted
+            isViewingNonCurrentData || isStmSorted || isStmFiltered
               ? 'bg-slate-300 text-slate-500 cursor-not-allowed shadow-none'
               : 'bg-[#0D47A1] hover:bg-blue-900 text-white active:scale-98'
           }`}
