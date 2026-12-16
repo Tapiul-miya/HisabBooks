@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { X, FileText, Download, Printer, User, Phone, MapPin, Calendar, Wrench, Loader2, Clock } from 'lucide-react';
+import { X, FileText, Download, Printer, User, Phone, MapPin, Calendar, Wrench, Loader2 } from 'lucide-react';
 import { GroupedHisab, GroupByMode } from '../types';
 import { exportDomToPdf, exportSingleGroupPdf } from '../util/pdfUtils';
 import { Utils } from '../util/utils';
@@ -17,12 +17,7 @@ export const SingleGroupPdfPreviewModal: React.FC<SingleGroupPdfPreviewModalProp
 }) => {
   const reportRef = useRef<HTMLDivElement>(null);
   const [isExporting, setIsExporting] = useState(false);
-  const [hourStatementMode, setHourStatementMode] = useState<'details' | 'raw'>('details');
   const [withBill, setWithBill] = useState(false);
-
-  const hasHourItems =
-    (group.hisabType || '').toLowerCase().includes('hour') ||
-    group.items.some(item => (item.hisabType || '').toLowerCase().includes('hour'));
 
   const handleDownload = async () => {
     if (!reportRef.current) return;
@@ -88,40 +83,7 @@ export const SingleGroupPdfPreviewModal: React.FC<SingleGroupPdfPreviewModalProp
 
         {/* Preview Options Toolbar (Preview-only, not included in PDF) */}
         <div className="bg-emerald-50/90 border-b border-emerald-200/80 px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0 print:hidden">
-          {hasHourItems ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center space-x-1.5 text-xs font-semibold text-emerald-900">
-                <Clock size={14} className="text-[#1B5E20] shrink-0" />
-                <span>কাজের বক্তব্য কলাম:</span>
-              </div>
-              <div className="inline-flex bg-white p-0.5 rounded-xl border border-emerald-200 shadow-2xs">
-                <button
-                  type="button"
-                  onClick={() => setHourStatementMode('details')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    hourStatementMode === 'details'
-                      ? 'bg-[#1B5E20] text-white shadow-xs'
-                      : 'text-slate-600 hover:bg-emerald-50'
-                  }`}
-                >
-                  মেয়াদের বিস্তারিত (Details)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setHourStatementMode('raw')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    hourStatementMode === 'raw'
-                      ? 'bg-[#1B5E20] text-white shadow-xs'
-                      : 'text-slate-600 hover:bg-emerald-50'
-                  }`}
-                >
-                  মূল সময়সূচী (Statement)
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="text-xs font-semibold text-emerald-900">রিপোর্ট অপশন:</div>
-          )}
+          <div className="text-xs font-semibold text-emerald-900">রিপোর্ট অপশন:</div>
 
           <label
             className={`inline-flex items-center space-x-2 px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition-all select-none shadow-2xs ${
@@ -251,12 +213,117 @@ export const SingleGroupPdfPreviewModal: React.FC<SingleGroupPdfPreviewModalProp
             <div className="space-y-4">
               {group.items.map((item) => {
                 const isHourItem = (item.hisabType || group.hisabType || '').toLowerCase().includes('hour');
+                const hasJoinEndDate = !isHourItem && Utils.hasJoinEndDateBlocks(item.stm || '');
+                const cleanLineEndPlus = (line: string) => line.trim().replace(/[ \t]*\+$/, '').trim();
+                const cleanMultiLineStm = (text: string) =>
+                  text
+                    .split(/\r?\n/)
+                    .map(cleanLineEndPlus)
+                    .filter(Boolean)
+                    .join('\n');
+
                 const hourDetails =
-                  isHourItem && hourStatementMode === 'details' && item.stm
+                  isHourItem && item.stm
                     ? Utils.parseStartStopDetails(item.stm)
                     : '';
-                const formattedHourDetails = hourDetails ? hourDetails.replace(/ \+ /g, ' +\n') : '';
-                const workStatementDisplay = formattedHourDetails || item.stm || '-';
+                const formattedHourDetails = hourDetails
+                  ? cleanMultiLineStm(hourDetails.replace(/ \+ /g, '\n'))
+                  : '';
+                const cleanRawStm = item.stm ? cleanMultiLineStm(item.stm) : '';
+                const workStatementDisplay = formattedHourDetails || cleanRawStm || '-';
+
+                const stmLines = (item.stm || '')
+                  .split(/\r?\n/)
+                  .map(cleanLineEndPlus)
+                  .filter(Boolean);
+                const rawPeriodDetails =
+                  isHourItem && item.stm
+                    ? Utils.parseStartStopDetails(item.stm, false)
+                    : hasJoinEndDate && item.stm
+                    ? Utils.parseJoinEndDateDetails(item.stm)
+                    : '';
+                const periodDetailLines = rawPeriodDetails
+                  ? rawPeriodDetails.split(/\r?\n/).map(cleanLineEndPlus).filter(Boolean)
+                  : [];
+
+                const pairedRows: { left: string; right: string }[] = (() => {
+                  if (isHourItem && stmLines.length > 0) {
+                    if (periodDetailLines.length === stmLines.length) {
+                      return stmLines.map((line, idx) => ({
+                        left: `${idx + 1}. ${line}`,
+                        right: `${idx + 1}. ${periodDetailLines[idx]}`,
+                      }));
+                    }
+                    return stmLines.map((line, idx) => {
+                      const perLineDetail = cleanLineEndPlus(Utils.parseStartStopDetails(line, false));
+                      return {
+                        left: `${idx + 1}. ${line}`,
+                        right: perLineDetail ? `${idx + 1}. ${perLineDetail}` : '',
+                      };
+                    });
+                  }
+                  if (hasJoinEndDate && stmLines.length > 0) {
+                    const joinDetailLines = rawPeriodDetails
+                      ? rawPeriodDetails.split(/\r?\n/).map(cleanLineEndPlus).filter(Boolean)
+                      : [];
+                    return stmLines.map((line, idx) => ({
+                      left: `${idx + 1}. ${line}`,
+                      right: joinDetailLines[idx] || (idx === 0 && joinDetailLines.length === 0 ? cleanMultiLineStm(rawPeriodDetails) : ''),
+                    }));
+                  }
+                  return [{
+                    left: cleanRawStm || '-',
+                    right: '-',
+                  }];
+                })();
+
+                const metaLeftContent = (
+                  <div
+                    className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:text-[13px]"
+                    style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 8px' }}
+                  >
+                    {isDateWorkMode ? (
+                      <span className="whitespace-nowrap font-medium text-slate-800" style={{ color: '#1e293b', whiteSpace: 'nowrap' }}>
+                        <span className="text-slate-600 font-normal" style={{ color: '#475569' }}>গ্রাহকের নাম:</span>{' '}
+                        <span className="font-bold text-slate-900" style={{ color: '#0f172a' }}>{item.name || '-'}</span>
+                      </span>
+                    ) : (
+                      <span className="whitespace-nowrap font-medium text-slate-800" style={{ color: '#1e293b', whiteSpace: 'nowrap' }}>
+                        <span className="text-slate-600 font-normal" style={{ color: '#475569' }}>তারিখ:</span>{' '}
+                        <span className="font-semibold text-slate-800" style={{ color: '#1e293b' }}>{item.date || '-'}</span>
+                      </span>
+                    )}
+                    <span className="text-slate-300 select-none" style={{ color: '#cbd5e1' }}>|</span>
+                    <span className="whitespace-nowrap font-medium text-slate-800" style={{ color: '#1e293b', whiteSpace: 'nowrap' }}>
+                      <span className="text-slate-600 font-normal" style={{ color: '#475569' }}>পরিমাণ:</span>{' '}
+                      <span className="font-semibold text-slate-800" style={{ color: '#1e293b' }}>{item.unit || '-'}</span>
+                    </span>
+                    {withBill && (
+                      <>
+                        <span className="text-slate-300 select-none" style={{ color: '#cbd5e1' }}>|</span>
+                        <span className="whitespace-nowrap font-medium text-slate-800" style={{ color: '#1e293b', whiteSpace: 'nowrap' }}>
+                          <span className="text-slate-600 font-normal" style={{ color: '#475569' }}>দর:</span>{' '}
+                          <span className="font-semibold text-slate-800" style={{ color: '#1e293b' }}>৳{Utils.toCleanString(item.rate || 0)}</span>
+                        </span>
+                        <span className="text-slate-300 select-none" style={{ color: '#cbd5e1' }}>|</span>
+                        <span className="whitespace-nowrap font-bold text-slate-900" style={{ color: '#0f172a', whiteSpace: 'nowrap' }}>
+                          <span className="text-slate-600 font-normal" style={{ color: '#475569' }}>বিল:</span>{' '}
+                          <span className="font-bold text-slate-900" style={{ color: '#0f172a' }}>৳{Utils.toCleanString(item.bill || 0)}</span>
+                        </span>
+                        <span className="text-slate-300 select-none" style={{ color: '#cbd5e1' }}>|</span>
+                        <span className="whitespace-nowrap font-bold text-emerald-700" style={{ color: '#047857', whiteSpace: 'nowrap' }}>
+                          <span className="font-semibold" style={{ color: '#047857' }}>পরিশোধিত:</span>{' '}
+                          <span className="font-bold" style={{ color: '#047857' }}>৳{Utils.toCleanString(item.paid || 0)}</span>
+                        </span>
+                        <span className="text-slate-300 select-none" style={{ color: '#cbd5e1' }}>|</span>
+                        <span className="whitespace-nowrap font-bold text-red-600" style={{ color: '#dc2626', whiteSpace: 'nowrap' }}>
+                          <span className="font-semibold" style={{ color: '#dc2626' }}>বকেয়া:</span>{' '}
+                          <span className="font-bold" style={{ color: '#dc2626' }}>৳{Utils.toCleanString(item.due || 0)}</span>
+                        </span>
+                      </>
+                    )}
+                  </div>
+                );
 
                 return (
                   <div
@@ -265,126 +332,180 @@ export const SingleGroupPdfPreviewModal: React.FC<SingleGroupPdfPreviewModalProp
                     className="rounded-xl border border-slate-500 overflow-hidden bg-white shadow-xs"
                     style={{ backgroundColor: '#ffffff', borderColor: '#64748b' }}
                   >
-                    <table
-                      data-pdf-card-table="true"
-                      className="w-full text-left text-sm border-collapse"
-                      style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}
-                    >
-                      <colgroup>
-                        <col style={{ width: '40%' }} />
-                        <col style={{ width: '28%' }} />
-                        <col style={{ width: '32%' }} />
-                      </colgroup>
-                      <thead>
-                        <tr className="bg-green-200 text-green-900 border-b border-green-300" style={{ backgroundColor: '#bbf7d0', color: '#14532d' }}>
-                          <th
-                            className="px-3 py-2.5 font-bold text-green-900 border-r border-green-300"
-                            style={{ backgroundColor: '#bbf7d0', color: '#14532d', borderRight: '1px solid #86efac', borderBottom: '1px solid #86efac' }}
-                          >
-                            কাজের বক্তব্য
-                          </th>
-                          <th
-                            className="px-3 py-2.5 font-bold text-green-900 border-r border-green-300"
-                            style={{ backgroundColor: '#bbf7d0', color: '#14532d', borderRight: '1px solid #86efac', borderBottom: '1px solid #86efac' }}
-                          >
-                            অতিরিক্ত বিলের তথ্য
-                          </th>
-                          <th
-                            className="px-3 py-2.5 font-bold text-green-900"
-                            style={{ backgroundColor: '#bbf7d0', color: '#14532d', borderBottom: '1px solid #86efac' }}
-                          >
-                            টাকা পরিশোধের বিবরণ
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {/* Second Header: Row Metadata Summary Bar */}
-                        <tr
-                          data-pdf-preserve-bg="true"
-                          className="bg-slate-50 border-b border-slate-300"
-                          style={{ backgroundColor: '#f8fafc' }}
-                        >
-                          <td
-                            colSpan={3}
-                            data-pdf-meta-bar="true"
-                            className="px-3 py-2 border-b border-slate-300 text-slate-700"
-                            style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #cbd5e1', color: '#334155' }}
-                          >
-                            <div
-                              className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:text-[13px]"
-                              style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 8px' }}
+                    {withBill ? (
+                      <table
+                        data-pdf-card-table="true"
+                        className="w-full text-left text-sm border-collapse"
+                        style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}
+                      >
+                        <colgroup>
+                          <col style={{ width: '40%' }} />
+                          <col style={{ width: '28%' }} />
+                          <col style={{ width: '32%' }} />
+                        </colgroup>
+                        <thead>
+                          <tr className="bg-green-200 text-green-900 border-b border-green-300" style={{ backgroundColor: '#bbf7d0', color: '#14532d' }}>
+                            <th
+                              className="px-3 py-2.5 font-bold text-green-900 border-r border-green-300"
+                              style={{ backgroundColor: '#bbf7d0', color: '#14532d', borderRight: '1px solid #86efac', borderBottom: '1px solid #86efac' }}
                             >
-                              {isDateWorkMode ? (
-                                <span className="whitespace-nowrap font-medium text-slate-800" style={{ color: '#1e293b', whiteSpace: 'nowrap' }}>
-                                  <span className="text-slate-600 font-normal" style={{ color: '#475569' }}>গ্রাহকের নাম:</span>{' '}
-                                  <span className="font-bold text-slate-900" style={{ color: '#0f172a' }}>{item.name || '-'}</span>
-                                </span>
-                              ) : (
-                                <span className="whitespace-nowrap font-medium text-slate-800" style={{ color: '#1e293b', whiteSpace: 'nowrap' }}>
-                                  <span className="text-slate-600 font-normal" style={{ color: '#475569' }}>তারিখ:</span>{' '}
-                                  <span className="font-semibold text-slate-800" style={{ color: '#1e293b' }}>{item.date || '-'}</span>
-                                </span>
-                              )}
-                              <span className="text-slate-300 select-none" style={{ color: '#cbd5e1' }}>|</span>
-                              <span className="whitespace-nowrap font-medium text-slate-800" style={{ color: '#1e293b', whiteSpace: 'nowrap' }}>
-                                <span className="text-slate-600 font-normal" style={{ color: '#475569' }}>পরিমাণ:</span>{' '}
-                                <span className="font-semibold text-slate-800" style={{ color: '#1e293b' }}>{item.unit || '-'}</span>
-                              </span>
-                              {withBill && (
-                                <>
-                                  <span className="text-slate-300 select-none" style={{ color: '#cbd5e1' }}>|</span>
-                                  <span className="whitespace-nowrap font-medium text-slate-800" style={{ color: '#1e293b', whiteSpace: 'nowrap' }}>
-                                    <span className="text-slate-600 font-normal" style={{ color: '#475569' }}>দর:</span>{' '}
-                                    <span className="font-semibold text-slate-800" style={{ color: '#1e293b' }}>৳{Utils.toCleanString(item.rate || 0)}</span>
-                                  </span>
-                                  <span className="text-slate-300 select-none" style={{ color: '#cbd5e1' }}>|</span>
-                                  <span className="whitespace-nowrap font-bold text-slate-900" style={{ color: '#0f172a', whiteSpace: 'nowrap' }}>
-                                    <span className="text-slate-600 font-normal" style={{ color: '#475569' }}>বিল:</span>{' '}
-                                    <span className="font-bold text-slate-900" style={{ color: '#0f172a' }}>৳{Utils.toCleanString(item.bill || 0)}</span>
-                                  </span>
-                                  <span className="text-slate-300 select-none" style={{ color: '#cbd5e1' }}>|</span>
-                                  <span className="whitespace-nowrap font-bold text-emerald-700" style={{ color: '#047857', whiteSpace: 'nowrap' }}>
-                                    <span className="font-semibold" style={{ color: '#047857' }}>পরিশোধিত:</span>{' '}
-                                    <span className="font-bold" style={{ color: '#047857' }}>৳{Utils.toCleanString(item.paid || 0)}</span>
-                                  </span>
-                                  <span className="text-slate-300 select-none" style={{ color: '#cbd5e1' }}>|</span>
-                                  <span className="whitespace-nowrap font-bold text-red-600" style={{ color: '#dc2626', whiteSpace: 'nowrap' }}>
-                                    <span className="font-semibold" style={{ color: '#dc2626' }}>বকেয়া:</span>{' '}
-                                    <span className="font-bold" style={{ color: '#dc2626' }}>৳{Utils.toCleanString(item.due || 0)}</span>
-                                  </span>
-                                </>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
+                              কাজের বক্তব্য
+                            </th>
+                            <th
+                              className="px-3 py-2.5 font-bold text-green-900 border-r border-green-300"
+                              style={{ backgroundColor: '#bbf7d0', color: '#14532d', borderRight: '1px solid #86efac', borderBottom: '1px solid #86efac' }}
+                            >
+                              অতিরিক্ত বিলের তথ্য
+                            </th>
+                            <th
+                              className="px-3 py-2.5 font-bold text-green-900"
+                              style={{ backgroundColor: '#bbf7d0', color: '#14532d', borderBottom: '1px solid #86efac' }}
+                            >
+                              টাকা পরিশোধের বিবরণ
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {/* Second Header: Row Metadata Summary Bar */}
+                          <tr
+                            data-pdf-preserve-bg="true"
+                            className="bg-slate-50 border-b border-slate-300"
+                            style={{ backgroundColor: '#f8fafc' }}
+                          >
+                            <td
+                              colSpan={3}
+                              data-pdf-meta-bar="true"
+                              className="px-3 py-2 border-b border-slate-300 text-slate-700"
+                              style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #cbd5e1', color: '#334155' }}
+                            >
+                              {metaLeftContent}
+                            </td>
+                          </tr>
 
-                        {/* Row Data (3 Columns) */}
-                        <tr
-                          data-pdf-preserve-bg="true"
-                          className="bg-white"
-                          style={{ backgroundColor: '#ffffff', color: '#1e293b' }}
-                        >
-                          <td
-                            className="px-3 py-3 text-slate-800 text-sm leading-relaxed break-words whitespace-pre-wrap align-middle"
-                            style={{ color: '#1e293b', backgroundColor: '#ffffff', verticalAlign: 'middle', lineHeight: '1.55' }}
+                          {/* Row Data (3 Columns) */}
+                          <tr
+                            data-pdf-preserve-bg="true"
+                            className="bg-white"
+                            style={{ backgroundColor: '#ffffff', color: '#1e293b' }}
                           >
-                            {workStatementDisplay}
-                          </td>
-                          <td
-                            className="px-3 py-3 text-slate-700 text-sm leading-relaxed break-words whitespace-pre-wrap align-middle"
-                            style={{ color: '#334155', backgroundColor: '#ffffff', verticalAlign: 'middle', lineHeight: '1.55' }}
+                            <td
+                              className="px-3 py-3 text-slate-800 text-sm leading-relaxed break-words whitespace-pre-wrap align-middle"
+                              style={{ color: '#1e293b', backgroundColor: '#ffffff', verticalAlign: 'middle', lineHeight: '1.55' }}
+                            >
+                              {workStatementDisplay}
+                            </td>
+                            <td
+                              className="px-3 py-3 text-slate-700 text-sm leading-relaxed break-words whitespace-pre-wrap align-middle"
+                              style={{ color: '#334155', backgroundColor: '#ffffff', verticalAlign: 'middle', lineHeight: '1.55' }}
+                            >
+                              {item.billStm || '-'}
+                            </td>
+                            <td
+                              className="px-3 py-3 text-slate-700 text-sm leading-relaxed break-words whitespace-pre-wrap align-middle"
+                              style={{ color: '#334155', backgroundColor: '#ffffff', verticalAlign: 'middle', lineHeight: '1.55' }}
+                            >
+                              {item.paidStm || '-'}
+                            </td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    ) : (
+                      <table
+                        data-pdf-card-table="true"
+                        className="w-full text-left text-sm border-collapse"
+                        style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}
+                      >
+                        <colgroup>
+                          <col style={{ width: '60%' }} />
+                          <col style={{ width: '40%' }} />
+                        </colgroup>
+                        <thead>
+                          <tr className="bg-green-200 text-green-900 border-b border-green-300" style={{ backgroundColor: '#bbf7d0', color: '#14532d' }}>
+                            <th
+                              className="px-3 py-2.5 font-bold text-green-900 border-r border-green-300"
+                              style={{ backgroundColor: '#bbf7d0', color: '#14532d', borderRight: '1px solid #86efac', borderBottom: '1px solid #86efac' }}
+                            >
+                              কাজের বক্তব্য
+                            </th>
+                            <th
+                              className="px-3 py-2.5 font-bold text-green-900"
+                              style={{ backgroundColor: '#bbf7d0', color: '#14532d', borderBottom: '1px solid #86efac' }}
+                            >
+                              মেয়াদের বিস্তারিত
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {/* Second Header: Row Metadata Summary Bar */}
+                          <tr
+                            data-pdf-preserve-bg="true"
+                            className="bg-slate-50 border-b border-slate-300"
+                            style={{ backgroundColor: '#f8fafc' }}
                           >
-                            {item.billStm || '-'}
-                          </td>
-                          <td
-                            className="px-3 py-3 text-slate-700 text-sm leading-relaxed break-words whitespace-pre-wrap align-middle"
-                            style={{ color: '#334155', backgroundColor: '#ffffff', verticalAlign: 'middle', lineHeight: '1.55' }}
-                          >
-                            {item.paidStm || '-'}
-                          </td>
-                        </tr>
-                      </tbody>
-                    </table>
+                            <td
+                              data-pdf-meta-bar="true"
+                              className="px-3 py-2 border-b border-r border-slate-300 text-slate-700"
+                              style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #cbd5e1', borderRight: '1px solid #cbd5e1', color: '#334155' }}
+                            >
+                              {metaLeftContent}
+                            </td>
+                            <td
+                              data-pdf-meta-bar="true"
+                              className="px-3 py-2 border-b border-slate-300 text-slate-700"
+                              style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #cbd5e1', color: '#334155' }}
+                            >
+                            </td>
+                          </tr>
+
+                          {/* Paired Row Data (Each numbered line aligned horizontally across both columns) */}
+                          {pairedRows.map((row, rowIdx) => {
+                            const isFirst = rowIdx === 0;
+                            const isLast = rowIdx === pairedRows.length - 1;
+                            const isSingle = pairedRows.length === 1;
+                            const cellPadding = isSingle
+                              ? '12px'
+                              : `${isFirst ? 10 : 3}px 12px ${isLast ? 10 : 3}px 12px`;
+
+                            return (
+                              <tr
+                                key={rowIdx}
+                                data-pdf-preserve-bg="true"
+                                className="bg-white"
+                                style={{ backgroundColor: '#ffffff', color: '#1e293b' }}
+                              >
+                                <td
+                                  data-pdf-compact-cell="true"
+                                  className="text-slate-800 text-sm leading-relaxed break-words whitespace-pre-wrap align-top border-r border-slate-300"
+                                  style={{
+                                    padding: cellPadding,
+                                    color: '#1e293b',
+                                    backgroundColor: '#ffffff',
+                                    verticalAlign: 'top',
+                                    lineHeight: '1.55',
+                                    borderRight: '1px solid #cbd5e1',
+                                  }}
+                                >
+                                  {row.left}
+                                </td>
+                                <td
+                                  data-pdf-compact-cell="true"
+                                  className="text-slate-800 text-sm leading-relaxed break-words whitespace-pre-wrap align-top"
+                                  style={{
+                                    padding: cellPadding,
+                                    color: '#1e293b',
+                                    backgroundColor: '#ffffff',
+                                    verticalAlign: 'top',
+                                    lineHeight: '1.55',
+                                  }}
+                                >
+                                  {row.right}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    )}
                   </div>
                 );
               })}

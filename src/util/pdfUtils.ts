@@ -243,11 +243,22 @@ const copyComputedStyles = (source: HTMLElement, target: HTMLElement): void => {
           tgt.style.padding = '8px 12px';
           tgt.style.backgroundColor = '#f8fafc';
           tgt.style.borderBottom = '1px solid #cbd5e1';
+        } else if (src.hasAttribute('data-pdf-compact-cell')) {
+          tgt.style.paddingTop = cs.paddingTop || '3px';
+          tgt.style.paddingRight = cs.paddingRight || '12px';
+          tgt.style.paddingBottom = cs.paddingBottom || '3px';
+          tgt.style.paddingLeft = cs.paddingLeft || '12px';
+          tgt.style.backgroundColor = '#ffffff';
+          tgt.style.verticalAlign = cs.verticalAlign || 'top';
+          tgt.style.overflowWrap = 'break-word';
         } else {
           tgt.style.padding = '12px';
           tgt.style.backgroundColor = '#ffffff';
-          tgt.style.verticalAlign = 'middle';
+          tgt.style.verticalAlign = cs.verticalAlign || 'middle';
           tgt.style.overflowWrap = 'break-word';
+        }
+        if (cs.borderRightWidth && cs.borderRightWidth !== '0px') {
+          tgt.style.borderRight = `1px solid ${toStandardRgb(cs.borderRightColor, className)}`;
         }
       } else {
         tgt.style.padding = '8px 6px';

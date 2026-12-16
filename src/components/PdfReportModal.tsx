@@ -206,7 +206,11 @@ export const PdfReportModal: React.FC<PdfReportModalProps> = ({
                           className="px-3 py-3 text-slate-800 text-sm leading-relaxed break-words whitespace-pre-wrap align-middle"
                           style={{ color: '#1e293b', backgroundColor: '#ffffff', verticalAlign: 'middle', lineHeight: '1.55' }}
                         >
-                          {item.stm || '-'}
+                          {(item.stm || '')
+                            .split(/\r?\n/)
+                            .map((l) => l.trim().replace(/[ \t]*\+$/, '').trim())
+                            .filter(Boolean)
+                            .join('\n') || '-'}
                         </td>
                         <td
                           className="px-3 py-3 text-slate-700 text-sm leading-relaxed break-words whitespace-pre-wrap align-middle"

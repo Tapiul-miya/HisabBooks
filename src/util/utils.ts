@@ -232,7 +232,7 @@ export namespace Utils {
    * Returns formatted details like "Ramen(60M+120M)=180M + sourav(60M)"
    * Also preserves backtick annotations like `2trip` attached after a session or group.
    */
-  export function parseStartStopDetails(input: string): string {
+  export function parseStartStopDetails(input: string, includePrefix: boolean = true): string {
     if (!input) return "";
     try {
       const backticks: string[] = [];
@@ -405,7 +405,7 @@ export namespace Utils {
         totalGroupMins = Math.round((totalGroupMins + Number.EPSILON) * 100) / 100;
 
         const sumSuffix = group.terms.length > 1 ? `=${totalGroupMins}M` : '';
-        const block = group.prefix
+        const block = includePrefix && group.prefix
           ? `${group.prefix}(${inner})${sumSuffix}${groupEndTag}`
           : `(${inner})${sumSuffix}${groupEndTag}`;
 
