@@ -1800,7 +1800,7 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
                     title={
                       isStmSorted
                         ? 'আগের অবস্থায় ফিরিয়ে আনুন'
-                        : 'Sort by Time (সকাল ৬টা – রাত ১১:৫৯)'
+                        : 'Sort by Time (AM/PM না থাকলে PM)'
                     }
                     aria-label="Sort by Time"
                   >

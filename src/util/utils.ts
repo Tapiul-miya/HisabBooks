@@ -1020,12 +1020,9 @@ export namespace Utils {
       if (ampm === 'pm' && hours < 12) hours += 12;
       if (ampm === 'am' && hours === 12) hours = 0;
     } else {
-      // Shift 06:00 AM to 11:59 PM when AM/PM is omitted:
-      // 6..11 -> morning (06:00..11:59)
-      // 12    -> noon (12:00..12:59)
-      // 1..5  -> afternoon/evening (13:00..17:59)
-      // 13..23 / 0 -> 24-hour clock directly
-      if (hours >= 1 && hours <= 5) {
+      // When AM/PM is omitted, treat 12-hour times (1..11) as PM (13..23),
+      // 12 as 12 PM (noon), and 13..23 / 0 as 24-hour clock directly.
+      if (hours >= 1 && hours <= 11) {
         hours += 12;
       }
     }
