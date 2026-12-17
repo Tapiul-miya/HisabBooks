@@ -1063,10 +1063,13 @@ export namespace Utils {
   }
 
   /**
-   * Calculates total idle/wasted minutes between the earliest start time and latest end time
-   * across all non-negative time slots (using the same AM/PM -> PM shift rule as sorting).
+   * Calculates total idle/wasted minutes between the earliest start time and latest end time:
+   * idleMinutes = (lastEnd - firstStart) - calculatedTotalMinutes
    */
-  export function calculateScheduleIdleMinutes(input: string): {
+  export function calculateScheduleIdleMinutes(
+    input: string,
+    calculatedTotalMinutes?: number
+  ): {
     hasSlots: boolean;
     idleMinutes: number;
     totalSpanMinutes: number;
@@ -1092,12 +1095,12 @@ export namespace Utils {
       const startRaw = match[3] || match[5] || match[8] || '';
       const stopRaw = match[4] || match[6] || match[9] || '';
       const startKey = parseShiftTimeKey(startRaw);
-      let endKey = parseShiftTimeKey(stopRaw);
+      const rawEndKey = parseShiftTimeKey(stopRaw);
 
-      if (!Number.isFinite(startKey) || !Number.isFinite(endKey)) continue;
-      if (endKey < startKey) {
-        endKey += 1440;
-      }
+      if (!Number.isFinite(startKey) || !Number.isFinite(rawEndKey)) continue;
+
+      const slotMinutes = calculateSingleIntervalMinutes(startRaw, stopRaw);
+      const endKey = startKey + slotMinutes;
 
       intervals.push({ start: startKey, end: endKey });
     }
@@ -1106,28 +1109,25 @@ export namespace Utils {
       return { hasSlots: false, idleMinutes: 0, totalSpanMinutes: 0 };
     }
 
-    intervals.sort((a, b) => (a.start !== b.start ? a.start - b.start : a.end - b.end));
-
-    const firstStart = intervals[0].start;
-    let curEnd = intervals[0].end;
-    let maxEnd = curEnd;
-    let idleMinutes = 0;
+    let firstStart = intervals[0].start;
+    let maxEnd = intervals[0].end;
 
     for (let i = 1; i < intervals.length; i++) {
-      const next = intervals[i];
-      if (next.start <= curEnd) {
-        if (next.end > curEnd) curEnd = next.end;
-      } else {
-        idleMinutes += next.start - curEnd;
-        curEnd = next.end;
-      }
-      if (next.end > maxEnd) maxEnd = next.end;
+      if (intervals[i].start < firstStart) firstStart = intervals[i].start;
+      if (intervals[i].end > maxEnd) maxEnd = intervals[i].end;
     }
+
+    const totalSpanMinutes = Math.max(0, Math.round(maxEnd - firstStart));
+    const totalWorkedMinutes =
+      calculatedTotalMinutes !== undefined
+        ? calculatedTotalMinutes
+        : calculateMinutesFromStartStop(input);
+    const idleMinutes = Math.max(0, Math.round(totalSpanMinutes - totalWorkedMinutes));
 
     return {
       hasSlots: true,
-      idleMinutes: Math.max(0, Math.round(idleMinutes)),
-      totalSpanMinutes: Math.max(0, Math.round(maxEnd - firstStart)),
+      idleMinutes,
+      totalSpanMinutes,
     };
   }
 

@@ -868,7 +868,7 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
 
   const sortedIdleSummary = useMemo(() => {
     if (currentTypeKey !== 'hour' || !isStmSorted) return null;
-    const { hasSlots, idleMinutes } = Utils.calculateScheduleIdleMinutes(stm);
+    const { hasSlots, idleMinutes } = Utils.calculateScheduleIdleMinutes(stm, calculation.qty);
     if (!hasSlots) return null;
     const hours = Math.floor(idleMinutes / 60);
     const mins = idleMinutes % 60;
@@ -881,7 +881,7 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
         ? `${toBnDigits(hours)} ঘণ্টা`
         : `${toBnDigits(mins)} মিনিট`;
     return `${bnDuration} (${Utils.minuteToHour(idleMinutes)})`;
-  }, [currentTypeKey, isStmSorted, stm]);
+  }, [currentTypeKey, isStmSorted, stm, calculation.qty]);
 
   const stripTimeSyntaxForLangDetect = (text: string) =>
     text
