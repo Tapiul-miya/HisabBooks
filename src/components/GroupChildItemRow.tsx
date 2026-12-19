@@ -124,16 +124,17 @@ export const GroupChildItemRow: React.FC<GroupChildItemRowProps> = ({
           )}
           {mode === GroupByMode.BY_DATE_WORK && (item.mobile || item.address) && (
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-0.5 text-[11px] text-[#455A64]">
-              {item.mobile && (
+              {Utils.parseMobileNumbers(item.mobile).map((num, idx) => (
                 <a
-                  href={`tel:${item.mobile}`}
+                  key={`${num}_${idx}`}
+                  href={`tel:${num}`}
                   className="flex items-center space-x-1 text-emerald-700 hover:text-emerald-800 hover:underline active:opacity-75 font-medium cursor-pointer shrink-0"
                   title="সরাসরি কল করুন"
                 >
                   <Phone size={10} className="text-emerald-600 shrink-0" />
-                  <span>{item.mobile}</span>
+                  <span>{num}</span>
                 </a>
-              )}
+              ))}
               {item.address && (
                 <span className="flex items-center space-x-1 text-slate-500 break-words whitespace-normal">
                   <MapPin size={10} className="text-slate-400 shrink-0" />

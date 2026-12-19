@@ -1350,5 +1350,26 @@ export namespace Utils {
     const trailingBlanks = trailingBlankCount > 0 ? eol.repeat(trailingBlankCount) : '';
     return formattedLines.join(eol) + trailingBlanks;
   }
+
+  /**
+   * Splits a stored mobile field into individual trimmed phone numbers.
+   * Supports comma, semicolon, or newline separators while staying backward compatible with single numbers.
+   */
+  export function parseMobileNumbers(raw: string | undefined | null): string[] {
+    if (!raw || !raw.trim()) return [];
+    return raw
+      .split(/[,;\r\n]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+
+  /**
+   * Formats an array of phone numbers into a single normalized comma-separated string for storage.
+   */
+  export function formatMobileNumbers(numbers: string[]): string {
+    return numbers
+      .flatMap((n) => parseMobileNumbers(n))
+      .join(', ');
+  }
 }
 

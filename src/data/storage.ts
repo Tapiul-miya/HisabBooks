@@ -1336,7 +1336,12 @@ export class HisabStorage {
     };
 
     const names = extractColumn("SELECT DISTINCT TRIM(name) FROM hisab WHERE name IS NOT NULL AND TRIM(name) != '' ORDER BY name ASC");
-    const mobiles = extractColumn("SELECT DISTINCT TRIM(mobile) FROM hisab WHERE mobile IS NOT NULL AND TRIM(mobile) != '' ORDER BY mobile ASC");
+    const rawMobiles = extractColumn("SELECT DISTINCT TRIM(mobile) FROM hisab WHERE mobile IS NOT NULL AND TRIM(mobile) != '' ORDER BY mobile ASC");
+    const mobilesSet = new Set<string>();
+    rawMobiles.forEach((raw) => {
+      Utils.parseMobileNumbers(raw).forEach((num) => mobilesSet.add(num));
+    });
+    const mobiles = Array.from(mobilesSet).sort((a, b) => a.localeCompare(b));
     const addresses = extractColumn("SELECT DISTINCT TRIM(address) FROM hisab WHERE address IS NOT NULL AND TRIM(address) != '' ORDER BY address ASC");
     const hisabTypes = extractColumn("SELECT DISTINCT TRIM(hisabType) FROM hisab WHERE hisabType IS NOT NULL AND TRIM(hisabType) != '' ORDER BY hisabType ASC");
     const workDetailsList = extractColumn("SELECT DISTINCT TRIM(workDetails) FROM hisab WHERE workDetails IS NOT NULL AND TRIM(workDetails) != '' ORDER BY workDetails ASC");

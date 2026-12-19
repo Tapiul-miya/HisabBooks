@@ -227,17 +227,18 @@ export const GroupSummaryCard: React.FC<GroupSummaryCardProps> = React.memo(({
               )}
               {mode === GroupByMode.BY_USER_DETAILS && (
                 <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-0.5 text-xs text-[#455A64]">
-                  {groupedHisab.mobile && (
+                  {Utils.parseMobileNumbers(groupedHisab.mobile).map((num, idx) => (
                     <a
-                      href={`tel:${groupedHisab.mobile}`}
+                      key={`${num}_${idx}`}
+                      href={`tel:${num}`}
                       onClick={(e) => e.stopPropagation()}
                       className="flex items-center space-x-1 text-emerald-700 hover:text-emerald-800 hover:underline active:opacity-75 font-medium cursor-pointer transition-colors break-words"
                       title="সরাসরি কল করুন"
                     >
                       <Phone size={11} className="text-emerald-600 shrink-0" />
-                      <span className="break-all">{groupedHisab.mobile}</span>
+                      <span className="break-all">{num}</span>
                     </a>
-                  )}
+                  ))}
                   {groupedHisab.address && (
                     <span className="flex items-center space-x-1 break-words whitespace-normal">
                       <MapPin size={11} className="text-slate-500 shrink-0" />

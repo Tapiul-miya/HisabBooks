@@ -3,6 +3,7 @@ import { X, Pencil, Lock, Save, CheckCircle2, Calendar, Layers, User, Tag, Brief
 import { GroupedHisab, GroupByMode, VehicleHisab } from '../types';
 import { HisabStorage } from '../data/storage';
 import { Utils } from '../util/utils';
+import { MultiMobileInput } from './MultiMobileInput';
 
 interface GroupInfoEditModalProps {
   group: GroupedHisab;
@@ -114,7 +115,7 @@ export const GroupInfoEditModal: React.FC<GroupInfoEditModalProps> = ({
         },
         {
           name: name.trim(),
-          mobile: mobile.trim(),
+          mobile: Utils.formatMobileNumbers(Utils.parseMobileNumbers(mobile)),
           address: address.trim(),
           workDetails: concatenatedWorkDetails,
           date: date.trim()
@@ -268,18 +269,15 @@ export const GroupInfoEditModal: React.FC<GroupInfoEditModalProps> = ({
               </div>
 
               {/* Mobile Number */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  মোবাইল নম্বর
-                </label>
-                <input
-                  type="tel"
-                  value={mobile}
-                  onChange={(e) => setMobile(e.target.value)}
-                  placeholder="017XXXXXXXX"
-                  className="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-[#0D47A1]/20 focus:border-[#0D47A1] outline-none transition-all min-h-[44px]"
-                />
-              </div>
+              <MultiMobileInput
+                value={mobile}
+                onChange={(formatted) => setMobile(formatted)}
+                label="মোবাইল নম্বর"
+                placeholder="017XXXXXXXX"
+                accentColor="#0D47A1"
+                labelClassName="text-xs font-bold text-slate-700 flex items-center justify-between gap-2"
+                inputClassName="w-full px-3 py-2.5 pl-9 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-[#0D47A1]/20 focus:border-[#0D47A1] outline-none transition-all min-h-[44px]"
+              />
 
               {/* Address */}
               <div>

@@ -33,6 +33,7 @@ import {
 import { Capacitor } from '@capacitor/core';
 import { VehicleHisab, HisabTypeOption, GroupByMode } from '../types';
 import { Utils } from '../util/utils';
+import { MultiMobileInput } from '../components/MultiMobileInput';
 import {
   convertScheduleTextOnlineOnly,
   convertScheduleTextOffline,
@@ -312,8 +313,19 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
       if (cleanName && !(itemName === cleanName || itemName.includes(cleanName) || cleanName.includes(itemName))) {
         return false;
       }
-      if (cleanMobile && !(itemMobile === cleanMobile || itemMobile.includes(cleanMobile) || cleanMobile.includes(itemMobile))) {
-        return false;
+      if (cleanMobile) {
+        const queryNums = Utils.parseMobileNumbers(cleanMobile);
+        const itemNums = Utils.parseMobileNumbers(itemMobile);
+        const mobileMatched =
+          itemMobile === cleanMobile ||
+          itemMobile.includes(cleanMobile) ||
+          cleanMobile.includes(itemMobile) ||
+          (queryNums.length > 0 &&
+            itemNums.length > 0 &&
+            queryNums.some((qn) =>
+              itemNums.some((inm) => inm === qn || inm.includes(qn) || qn.includes(inm))
+            ));
+        if (!mobileMatched) return false;
       }
       if (cleanAddress && !(itemAddress === cleanAddress || itemAddress.includes(cleanAddress) || cleanAddress.includes(itemAddress))) {
         return false;
@@ -1261,7 +1273,7 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
     const entryData = {
       ...(itemToEdit?.id ? { id: itemToEdit.id } : {}),
       name,
-      mobile,
+      mobile: Utils.formatMobileNumbers(Utils.parseMobileNumbers(mobile)),
       address,
       hisabType: selectedOption.key,
       workDetails: concatenatedWorkDetails,
@@ -1812,28 +1824,17 @@ export const AddHisabScreen: React.FC<AddHisabScreenProps> = ({
           </div>
 
           {/* Mobile */}
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-slate-600 flex items-center justify-between">
-              <span>মোবাইল নম্বর</span>
-              {isMobileFrozen && <Lock size={13} className="text-slate-400" />}
-            </label>
-            <div className="relative flex items-center">
-              <Phone size={16} className="absolute left-3 text-[#1565C0]" />
-              <input
-                type="tel"
-                disabled={isMobileFrozen}
-                value={mobile}
-                onChange={(e) => {
-                  setMobile(e.target.value);
-                  setMobileFilterQuery(e.target.value);
-                }}
-                placeholder="০১৭XXXXXXXX"
-                className={`w-full bg-[#F8FAFC] border border-slate-300 rounded-xl pl-9 pr-3 py-2.5 text-sm text-slate-800 focus:outline-none focus:border-[#1565C0] ${
-                  isMobileFrozen ? 'bg-slate-100/90 text-slate-600 cursor-not-allowed font-medium' : ''
-                }`}
-              />
-            </div>
-          </div>
+          <MultiMobileInput
+            value={mobile}
+            disabled={isMobileFrozen}
+            onChange={(formatted) => {
+              setMobile(formatted);
+              setMobileFilterQuery(formatted);
+            }}
+            label="মোবাইল নম্বর"
+            placeholder="০১৭XXXXXXXX"
+            accentColor="#1565C0"
+          />
 
           {/* Address */}
           <div className="space-y-1 relative" ref={addressContainerRef}>
